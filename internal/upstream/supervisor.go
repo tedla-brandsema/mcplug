@@ -39,9 +39,10 @@ const (
 // StartAll: an initial Connect failure is simply returned; once Connect has
 // succeeded the supervisor restarts the child regardless of optionality.
 type supervisor struct {
-	name   string
-	cfg    config.MCPServer
-	logger *slog.Logger
+	name        string
+	cfg         config.MCPServer
+	logger      *slog.Logger
+	toolChanges chan struct{}
 
 	bo           *backoff.Backoff
 	healthyAfter time.Duration
@@ -57,9 +58,10 @@ type supervisor struct {
 
 func newSupervisor(name string, cfg config.MCPServer, logger *slog.Logger) *supervisor {
 	return &supervisor{
-		name:   name,
-		cfg:    cfg,
-		logger: logger,
+		name:        name,
+		cfg:         cfg,
+		logger:      logger,
+		toolChanges: make(chan struct{}, 1),
 		bo: &backoff.Backoff{
 			Min:    backoffMin,
 			Max:    backoffMax,
@@ -72,6 +74,19 @@ func newSupervisor(name string, cfg config.MCPServer, logger *slog.Logger) *supe
 }
 
 func (s *supervisor) Name() string { return s.name }
+
+func (s *supervisor) signalToolChange() {
+	select {
+	case s.toolChanges <- struct{}{}:
+	default:
+	}
+}
+
+func (s *supervisor) newChild() *stdioUpstream {
+	child := newStdioUpstream(s.name, s.cfg, s.logger)
+	child.notifyTools = s.signalToolChange
+	return child
+}
 
 // transition must be called with s.mu held.
 func (s *supervisor) transition(to State, attrs ...any) {
@@ -98,7 +113,7 @@ func (s *supervisor) Connect(ctx context.Context) error {
 		return fmt.Errorf("upstream %q is %s", s.name, s.state)
 	}
 
-	child := newStdioUpstream(s.name, s.cfg, s.logger)
+	child := s.newChild()
 	if err := child.Connect(ctx); err != nil {
 		s.transition(StateFailed, "error", err)
 		return err
@@ -147,7 +162,7 @@ func (s *supervisor) restartLoop() {
 		}
 		s.mu.Unlock()
 
-		child := newStdioUpstream(s.name, s.cfg, s.logger)
+		child := s.newChild()
 		if err := child.Connect(context.Background()); err != nil {
 			_ = child.Close()
 			s.logger.Warn("upstream restart failed", "upstream", s.name, "error", err)
@@ -167,6 +182,7 @@ func (s *supervisor) restartLoop() {
 		s.transition(StateRunning)
 		s.mu.Unlock()
 
+		s.signalToolChange()
 		go s.watch(child)
 		return
 	}

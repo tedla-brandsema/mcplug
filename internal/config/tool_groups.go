@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
+
+	"github.com/tedla-brandsema/mcplug/internal/privatefile"
 )
 
 var (
@@ -110,29 +111,7 @@ func SaveToolGroups(path string, groups []ToolGroup) error {
 	if err := validateToolGroups(groups); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(groups, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	// Rename within the same directory so readers see a complete 0600 file.
-	file, err := os.CreateTemp(filepath.Dir(path), ".mcplug-groups-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	if _, err := file.Write(append(data, '\n')); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
+	return privatefile.WriteJSON(path, groups)
 }
 
 func validateToolGroups(groups []ToolGroup) error {

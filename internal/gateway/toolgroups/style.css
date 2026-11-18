@@ -74,8 +74,14 @@ td p { margin: .2rem 0 0; color: var(--muted); font-size: .88rem; overflow-wrap:
 .primary:disabled { opacity: .55; cursor: default; }
 .danger { color: #a43026; }
 .danger:hover { background: #fbedeb; }
+.cli-form { display: grid; gap: .85rem; max-width: 50rem; margin-top: 1.5rem; }
+.cli-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.cli-form textarea { font: .9rem/1.4 ui-monospace, monospace; color: var(--ink); background: #fff; border: 1px solid #b8c8c1; border-radius: .35rem; padding: .5rem .7rem; resize: vertical; }
+.cli-form .hint, .cli-form .actions { margin: 0; }
+.publication { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.45rem; }
 
 @media (max-width: 700px) {
+  .cli-columns { grid-template-columns: 1fr; }
   .workspace { grid-template-columns: 1fr; }
   aside { padding: .65rem 1rem; border-right: 0; border-bottom: 1px solid var(--line); }
   nav { display: flex; flex-wrap: wrap; }

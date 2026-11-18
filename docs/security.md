@@ -9,12 +9,14 @@ MCPlug is security-sensitive software: it executes the programs you configure an
 - **Tool groups share the gateway's HTTP authentication.** A group restricts which tools its endpoint can list or invoke. The same credential also grants access to the aggregate. For a group-only client, enforce endpoint-level access with a reverse proxy and block direct access to the gateway listener.
 - **The optional group editor trusts local processes.** Enable `-manage-tool-groups` on a trusted machine. The editor binds a separate IPv4 loopback port and checks its Host, browser origin metadata, and a form token. Keep the editor port local.
 - **Commands are executed directly** with `exec` (argv as configured), never through a shell. There is no shell-expansion or injection surface in the config itself.
+- **Publishing a CLI tool grants the capabilities of its configured command.** The local editor can change that command for every group that exposes the tool. Review the executable, working directory, and argument layout before publishing. CLI commands run with the privileges and inherited environment of `plug-cli`. For positional inputs, use the command's end-of-options delimiter where supported to keep caller values from being interpreted as flags.
 
 ## Secrets
 
 - `mcpServers.*.env` and `mcpServers.*.headers` values may contain credentials. MCPlug never logs these values, and redacts values whose keys look secret-like (`token`, `authorization`, `api_key`, `apikey`, `secret`, `password`, `bearer`) in any config output.
 - Config files created by MCPlug use mode 0600. MCPlug warns at startup when a config containing `headers`/`env` values is world-readable; fix with `chmod 600`.
 - The group editor saves its separate definitions file with mode 0600. The file holds group names, tool names, aliases, and enablement.
+- The CLI definitions file is also written with mode 0600. Command output is returned to the MCP caller. Use configured tools whose output you are comfortable sharing with that caller.
 - Bearer tokens for MCPlug's own auth are read from the environment (`auth.token_env`), never stored in the config.
 
 ## Exposure guidance

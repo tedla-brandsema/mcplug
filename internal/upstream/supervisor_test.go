@@ -165,6 +165,38 @@ func TestSupervisorRestartsAfterUnexpectedExit(t *testing.T) {
 	}
 }
 
+func TestWatchToolsRefreshesAfterSupervisedRestart(t *testing.T) {
+	s, _ := newTestSupervisor(t, nil)
+	if err := s.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	startup := &StartupResult{ActiveUpstreams: []ActiveUpstream{{Upstream: s}}}
+	updates := make(chan ActiveUpstream, 1)
+	stop := startup.WatchTools(t.Context(), func(snapshot ActiveUpstream) error {
+		select {
+		case updates <- snapshot:
+		default:
+		}
+		return nil
+	}, testLogger(t))
+	defer stop()
+	oldPID := childPID(t, s)
+	if err := syscall.Kill(oldPID, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case snapshot := <-updates:
+		if snapshot.Upstream != s || len(snapshot.Tools) != 1 || snapshot.Tools[0].Name != "pid" {
+			t.Fatalf("restarted snapshot = %+v", snapshot)
+		}
+		if got := childPID(t, s); got == oldPID {
+			t.Fatal("snapshot was delivered before replacement child was running")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("did not get a catalog after restart")
+	}
+}
+
 func TestSupervisorCloseDoesNotRestart(t *testing.T) {
 	s, log := newTestSupervisor(t, nil)
 	if err := s.Connect(t.Context()); err != nil {

@@ -12,8 +12,8 @@ import (
 )
 
 // ActiveUpstream is a started upstream together with its startup tool
-// listing. Listing happens exactly once, here; the aggregator consumes this
-// snapshot and never lists on its own.
+// listing. The aggregator consumes this snapshot and refreshed listings
+// from WatchTools.
 type ActiveUpstream struct {
 	Upstream Upstream
 	Tools    []*mcp.Tool

@@ -141,6 +141,32 @@ func TestBuildServerDoesNotListUpstreams(t *testing.T) {
 	}
 }
 
+func TestUpdateToolsFiltersAndRejectsInvalidSnapshots(t *testing.T) {
+	cfg := gatewayConfig(map[string]config.MCPServer{
+		"alpha":   {Command: "x", ExcludeTools: []string{"hidden"}},
+		"alpha_x": {Command: "y"},
+	})
+	left := &stubUpstream{name: "alpha"}
+	server := buildTestServer(t, cfg, []upstream.ActiveUpstream{
+		{Upstream: left, Tools: []*mcp.Tool{testTool("old")}},
+		{Upstream: &stubUpstream{name: "alpha_x"}, Tools: []*mcp.Tool{testTool("echo")}},
+	}, testLogger())
+	session := connectClient(t, server)
+	if err := server.UpdateTools(upstream.ActiveUpstream{Upstream: left, Tools: []*mcp.Tool{testTool("new"), testTool("hidden")}}); err != nil {
+		t.Fatal(err)
+	}
+	assertGroupTools(t, session, "alpha_new", "alpha_x_echo")
+	for _, tools := range [][]*mcp.Tool{
+		{testTool("x_echo")},
+		{{Name: "broken", InputSchema: map[string]any{"type": "array"}}},
+	} {
+		if err := server.UpdateTools(upstream.ActiveUpstream{Upstream: left, Tools: tools}); err == nil {
+			t.Fatalf("invalid snapshot accepted: %v", tools)
+		}
+		assertGroupTools(t, session, "alpha_new", "alpha_x_echo")
+	}
+}
+
 func TestBuildServerDeepCopiesTools(t *testing.T) {
 	original := testTool("echo")
 	ups := &stubUpstream{name: "alpha"}

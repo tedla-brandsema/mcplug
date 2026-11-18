@@ -31,7 +31,7 @@ func TestToolGroupLifecycle(t *testing.T) {
 	groupFile := filepath.Join(t.TempDir(), "groups.json")
 	groups := loadTestToolGroups(t, server, groupFile)
 
-	editorURL, err := groups.StartManager(t.Context(), "/custom/mcp/")
+	editorURL, err := groups.StartManager(t.Context(), "/custom/mcp/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestToolGroupLifecycle(t *testing.T) {
 
 func TestToolGroupEditorRejectsForeignHostAndCrossSitePosts(t *testing.T) {
 	groups := loadTestToolGroups(t, &Server{}, filepath.Join(t.TempDir(), "groups.json"))
-	handler := groups.managerHandler("127.0.0.1:42", "/mcp")
+	handler := groups.managerHandler("127.0.0.1:42", "/mcp", nil)
 	for _, tt := range []struct {
 		name, method, host, origin, body string
 	}{
@@ -170,7 +170,7 @@ func TestToolGroupKeepsUnavailableSelectionAcrossStartup(t *testing.T) {
 		t.Fatalf("save existing selection: %v", err)
 	}
 	page := httptest.NewRecorder()
-	groups.managerHandler("127.0.0.1:42", "/mcp").ServeHTTP(page,
+	groups.managerHandler("127.0.0.1:42", "/mcp", nil).ServeHTTP(page,
 		httptest.NewRequest(http.MethodGet, "http://127.0.0.1:42/groups/saved", nil))
 	if !strings.Contains(page.Body.String(), "Unavailable in this run") || !strings.Contains(page.Body.String(), `value="first%2Bops/echo"`) {
 		t.Fatal("editor omitted unavailable tool")

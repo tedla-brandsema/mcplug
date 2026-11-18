@@ -12,7 +12,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/tedla-brandsema/mcplug/internal/adminui"
 	"github.com/tedla-brandsema/mcplug/internal/auth"
+	"github.com/tedla-brandsema/mcplug/internal/clitools/definitions"
 	"github.com/tedla-brandsema/mcplug/internal/config"
 	"github.com/tedla-brandsema/mcplug/internal/gateway"
 	"github.com/tedla-brandsema/mcplug/internal/upstream"
@@ -35,12 +37,15 @@ func main() {
 
 	var configPath string
 	var manageToolGroups bool
+	var cliToolsPath, cliToolsUpstream string
 	flag.Usage = func() {
 		printUsage()
 		flag.PrintDefaults()
 	}
 	flag.StringVar(&configPath, "config", "", "path to config file; defaults to the global user config")
 	flag.BoolVar(&manageToolGroups, "manage-tool-groups", false, "serve the tool group editor on a separate loopback listener")
+	flag.StringVar(&cliToolsPath, "manage-cli-tools", "", "CLI definition file to edit on the loopback listener")
+	flag.StringVar(&cliToolsUpstream, "cli-tools-upstream", "cli", "mcpServers key for the managed plug-cli upstream")
 	flag.Parse()
 
 	cfg, resolvedConfigPath, err := config.LoadOrCreate(configPath)
@@ -54,9 +59,16 @@ func main() {
 	if warning := config.WorldReadableWarning(resolvedConfigPath, cfg); warning != "" {
 		logger.Warn(warning)
 	}
-	if manageToolGroups && cfg.Server.Transport == "stdio" {
-		logger.Error("-manage-tool-groups requires http or http_ngrok transport")
+	if (manageToolGroups || cliToolsPath != "") && cfg.Server.Transport == "stdio" {
+		logger.Error("the local editor requires http or http_ngrok transport")
 		os.Exit(1)
+	}
+	if cliToolsPath != "" {
+		srv, ok := cfg.MCPServers[cliToolsUpstream]
+		if !ok || srv.Disabled || srv.IsHTTP() {
+			logger.Error("the managed CLI editor requires an enabled stdio upstream", "upstream", cliToolsUpstream)
+			os.Exit(1)
+		}
 	}
 	if len(cfg.MCPServers) == 0 {
 		logger.Warn("no mcpServers configured; the gateway will expose zero tools")
@@ -82,6 +94,7 @@ func main() {
 		logger.Error("create server", "error", err)
 		os.Exit(1)
 	}
+	defer startup.WatchTools(ctx, server.UpdateTools, logger)()
 
 	switch cfg.Server.Transport {
 	case "stdio":
@@ -145,8 +158,14 @@ func main() {
 			logger.Info("plug public endpoint ready", "mcp_url", mcpURL)
 		}
 
-		if manageToolGroups {
-			editorURL, err := groups.StartManager(ctx, cfg.Server.Path)
+		if manageToolGroups || cliToolsPath != "" {
+			var cliEditor http.Handler
+			if cliToolsPath != "" {
+				cliEditor = adminui.CLITools(definitions.NewStore(cliToolsPath), func(name string) []string {
+					return groups.GroupsUsing(config.ToolSource{Upstream: cliToolsUpstream, Tool: name})
+				}, logger)
+			}
+			editorURL, err := groups.StartManager(ctx, cfg.Server.Path, cliEditor)
 			if err != nil {
 				logger.Error("start tool group editor", "error", err)
 				os.Exit(1)
@@ -186,7 +205,7 @@ func printUsage() {
 	os.Stderr.WriteString(`plug - MCPlug, an MCP aggregating gateway
 
 Usage:
-  plug [-config path] [-manage-tool-groups]
+  plug [-config path] [-manage-tool-groups] [-manage-cli-tools path]
                         run the gateway with the configured transport
   plug init [-path p]   write a starter config with example mcpServers
   plug ls [-config p]   probe configured mcpServers and list their tools

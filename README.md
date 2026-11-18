@@ -12,6 +12,7 @@ MCPlug fills the gap. You describe your servers in a Claude/Cursor-compatible `m
 - connects to `url` entries over streamable HTTP;
 - aggregates the configured tools into one MCP server, each tool prefixed with its server name (`filesystem_read_file`, `git_status`, …);
 - serves named HTTP tool groups with selected tools and optional aliases, managed in a local browser;
+- can launch `plug-cli`, a separate MCP server that exposes configured CLI operations with editable drafts and live publication;
 - serves the aggregate over stdio, localhost HTTP, or HTTP + ngrok;
 - authenticates remote clients with bearer tokens or OIDC.
 
@@ -88,6 +89,10 @@ Open the URL from the `tool group editor ready` log. Name a group, select tools 
 
 Groups are saved next to your config and are served on later runs with or without the editor flag. See [Tool groups](docs/tool-groups.md) for routing, persistence, and authentication.
 
+## CLI tools
+
+Build `plug-cli` alongside `plug` and configure it as a stdio upstream. Run `plug -manage-cli-tools /path/to/cli-tools.json` to define a command, add typed inputs, and publish it from the **CLI tools** tab. Published tools appear in the aggregate and group editor while MCPlug runs. [Set up CLI tools](docs/cli-tools.md)
+
 ## Configuration
 
 One JSON file holds the gateway settings (`server`) and the upstream servers (`mcpServers`). The `mcpServers` shape is compatible with the convention used by Claude Desktop and Cursor, so config snippets from server READMEs paste in as-is. MCPlug adds extensions: `url`, `headers`, `disabled`, `optional`, `cwd`, `includeTools`, and `excludeTools`.
@@ -115,7 +120,7 @@ Key behaviors:
 - **Commands run verbatim** via `exec`, never through a shell.
 - **Enabled servers are required by default**: if one fails at startup, MCPlug refuses to start. Mark a server `"optional": true` to log and skip it instead (its tools stay absent until you restart MCPlug). `"disabled": true` ignores an entry entirely.
 - **Tool names are stable**: every tool is exposed as `<server>_<tool>` with the server name sanitized to `[A-Za-z0-9_-]`.
-- **The tool list is a startup snapshot**; restart MCPlug to pick up upstream tool changes.
+- **Stdio tool lists update live** when the upstream sends an MCP tool-list change notification or when its supervised process restarts. HTTP upstreams use their startup listing.
 
 See [docs/configuration.md](docs/configuration.md) for the full field reference.
 

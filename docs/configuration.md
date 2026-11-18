@@ -10,6 +10,7 @@ Resolution order:
 `plug init` writes a starter config with disabled example entries. Config files are created with mode 0600 because `headers` and `env` values may contain secrets; MCPlug warns at startup when a config containing such values is world-readable.
 
 On HTTP transports, MCPlug loads any saved [tool groups](tool-groups.md) from the separate `<config path>.groups.json` file.
+The [CLI tool editor](cli-tools.md) uses a separate definitions file shared with the `plug-cli` stdio upstream.
 
 ## `server`
 

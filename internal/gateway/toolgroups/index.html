@@ -8,7 +8,7 @@
   <script src="/toolgroups/editor.js" defer></script>
 </head>
 <body>
-  <header class="bar"><a href="/">MCPlug</a><span>Tool groups</span></header>
+  <header class="bar"><a href="/">MCPlug</a><span aria-current="page">Tool groups</span>{{if .CLIEditor}}<a href="/cli-tools/">CLI tools</a>{{end}}</header>
   <div class="workspace">
     <aside>
       <nav aria-label="Tool groups">

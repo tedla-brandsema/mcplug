@@ -3,19 +3,16 @@ package gateway
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"embed"
 	"errors"
 	"html/template"
 	"maps"
-	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
+	"github.com/tedla-brandsema/mcplug/internal/adminui"
 	"github.com/tedla-brandsema/mcplug/internal/config"
 )
 
@@ -26,37 +23,21 @@ var managerPage = template.Must(template.ParseFS(managerAssets, "toolgroups/inde
 
 // StartManager gives local operators a browser UI on a dedicated loopback
 // listener. The MCP listener and its tunnel never serve this handler.
-func (g *ToolGroups) StartManager(ctx context.Context, mcpPath string) (string, error) {
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return "", err
-	}
-	host := listener.Addr().String()
-	server := &http.Server{
-		Handler:           g.managerHandler(host, mcpPath),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
-	go func() {
-		defer stop()
-		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-			g.logger.Error("serve tool group manager", "error", err)
-		}
-	}()
-	return "http://" + host + "/", nil
+func (g *ToolGroups) StartManager(ctx context.Context, mcpPath string, cliEditor http.Handler) (string, error) {
+	return adminui.Start(ctx, g.logger, func(host string) http.Handler {
+		return g.managerHandler(host, mcpPath, cliEditor)
+	})
 }
 
 type groupEditor struct {
-	groups   *ToolGroups
-	basePath string
-	csrf     string
+	groups    *ToolGroups
+	basePath  string
+	form      adminui.Form
+	cliEditor bool
 }
 
-func (g *ToolGroups) managerHandler(host, mcpPath string) http.Handler {
-	editor := groupEditor{groups: g, basePath: toolGroupsPath(mcpPath), csrf: rand.Text()}
+func (g *ToolGroups) managerHandler(host, mcpPath string, cliEditor http.Handler) http.Handler {
+	editor := groupEditor{groups: g, basePath: toolGroupsPath(mcpPath), form: adminui.NewForm(), cliEditor: cliEditor != nil}
 	mux := http.NewServeMux()
 	assets := http.FileServerFS(managerAssets)
 	mux.Handle("GET /toolgroups/style.css", assets)
@@ -66,17 +47,10 @@ func (g *ToolGroups) managerHandler(host, mcpPath string) http.Handler {
 	mux.HandleFunc("POST /groups", editor.save)
 	mux.HandleFunc("POST /groups/{group}", editor.save)
 	mux.HandleFunc("POST /groups/{group}/delete", editor.delete)
-	handler := http.NewCrossOriginProtection().Handler(mux)
-	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.Host != host {
-			http.Error(w, "invalid Host", http.StatusForbidden)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		handler.ServeHTTP(w, req)
-	})
+	if cliEditor != nil {
+		mux.Handle("/cli-tools/", cliEditor)
+	}
+	return adminui.Protect(host, mux)
 }
 
 func (e groupEditor) show(w http.ResponseWriter, req *http.Request) {
@@ -96,7 +70,7 @@ func (e groupEditor) show(w http.ResponseWriter, req *http.Request) {
 }
 
 func (e groupEditor) save(w http.ResponseWriter, req *http.Request) {
-	if !e.checkForm(w, req) {
+	if !e.form.Parse(w, req) {
 		return
 	}
 	name := req.PathValue("group")
@@ -127,7 +101,7 @@ func (e groupEditor) save(w http.ResponseWriter, req *http.Request) {
 }
 
 func (e groupEditor) delete(w http.ResponseWriter, req *http.Request) {
-	if !e.checkForm(w, req) {
+	if !e.form.Parse(w, req) {
 		return
 	}
 	if err := e.groups.delete(req.PathValue("group")); err != nil {
@@ -136,24 +110,6 @@ func (e groupEditor) delete(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	http.Redirect(w, req, "/?deleted=1", http.StatusSeeOther)
-}
-
-func (e groupEditor) checkForm(w http.ResponseWriter, req *http.Request) bool {
-	req.Body = http.MaxBytesReader(w, req.Body, 1<<20)
-	if err := req.ParseForm(); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			http.Error(w, "form is too large", http.StatusRequestEntityTooLarge)
-		} else {
-			http.Error(w, "invalid form", http.StatusBadRequest)
-		}
-		return false
-	}
-	if subtle.ConstantTimeCompare([]byte(req.PostForm.Get("csrf")), []byte(e.csrf)) != 1 {
-		http.Error(w, "reload the editor and try again", http.StatusForbidden)
-		return false
-	}
-	return true
 }
 
 func (e groupEditor) mutationError(err error) (string, int) {
@@ -191,8 +147,9 @@ func (e groupEditor) render(w http.ResponseWriter, current config.ToolGroup, cre
 	for _, tool := range current.Tools {
 		selected[tool.ToolSource] = tool.Alias
 	}
-	tools := make([]toolChoice, 0, len(e.groups.source.tools))
-	for source, tool := range e.groups.source.tools {
+	catalog := e.groups.source.currentCatalog()
+	tools := make([]toolChoice, 0, len(catalog.tools))
+	for source, tool := range catalog.tools {
 		alias, checked := selected[source]
 		tools = append(tools, toolChoice{
 			Key: toolFormKey(source), Name: tool.definition.Name, Upstream: source.Upstream,
@@ -217,15 +174,15 @@ func (e groupEditor) render(w http.ResponseWriter, current config.ToolGroup, cre
 	})
 
 	page := struct {
-		Groups             []config.ToolGroup
-		Current            config.ToolGroup
-		Tools              []toolChoice
-		Create, Changed    bool
-		Action, Path, CSRF string
-		Error              string
+		Groups                     []config.ToolGroup
+		Current                    config.ToolGroup
+		Tools                      []toolChoice
+		Create, Changed, CLIEditor bool
+		Action, Path, CSRF         string
+		Error                      string
 	}{
 		Groups: groups, Current: current, Tools: tools, Create: create,
-		Changed: changed, Action: "/groups", Path: e.basePath + current.Name, CSRF: e.csrf, Error: message,
+		Changed: changed, Action: "/groups", Path: e.basePath + current.Name, CSRF: e.form.Token, Error: message, CLIEditor: e.cliEditor,
 	}
 	if !create {
 		page.Action += "/" + current.Name

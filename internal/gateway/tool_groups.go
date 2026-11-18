@@ -16,11 +16,12 @@ import (
 )
 
 type publishedGroup struct {
-	config config.ToolGroup
-	server *mcp.Server
+	config   config.ToolGroup
+	server   *mcp.Server
+	revision uint64
 }
 
-// ToolGroups serves curated views of the same startup catalog as the aggregate.
+// ToolGroups serves curated views of the current filtered catalog.
 // A mutation persists the new definitions before publishing them to MCP callers.
 type ToolGroups struct {
 	source *Server
@@ -41,14 +42,15 @@ func (s *Server) LoadToolGroups(path string, logger *slog.Logger) (*ToolGroups, 
 	}
 
 	g := &ToolGroups{source: s, path: path, logger: logger, groups: make(map[string]publishedGroup, len(definitions))}
+	catalog := s.currentCatalog()
 	for _, definition := range definitions {
-		g.groups[definition.Name] = g.buildGroup(definition)
+		g.groups[definition.Name] = g.buildGroup(definition, catalog)
 	}
 	return g, nil
 }
 
-func (g *ToolGroups) buildGroup(definition config.ToolGroup) publishedGroup {
-	group := publishedGroup{config: definition}
+func (g *ToolGroups) buildGroup(definition config.ToolGroup, catalog toolCatalog) publishedGroup {
+	group := publishedGroup{config: definition, revision: catalog.revision}
 	if definition.Disabled {
 		return group
 	}
@@ -59,7 +61,7 @@ func (g *ToolGroups) buildGroup(definition config.ToolGroup) publishedGroup {
 		Tools: &mcp.ToolCapabilities{},
 	}})
 	for _, member := range definition.Tools {
-		source, ok := g.source.tools[member.ToolSource]
+		source, ok := catalog.tools[member.ToolSource]
 		if !ok {
 			g.logger.Warn("group tool unavailable", "group", definition.Name, "upstream", member.Upstream, "tool", member.Tool)
 			continue
@@ -89,18 +91,19 @@ func (g *ToolGroups) save(definition config.ToolGroup, create bool) error {
 		return invalidGroupError{errors.New("this group no longer exists")}
 	}
 
+	catalog := g.source.currentCatalog()
 	for _, member := range definition.Tools {
-		if _, ok := g.source.tools[member.ToolSource]; ok {
+		if _, ok := catalog.tools[member.ToolSource]; ok {
 			continue
 		}
 		if slices.ContainsFunc(current.config.Tools, func(t config.GroupTool) bool { return t.ToolSource == member.ToolSource }) {
 			continue
 		}
-		return invalidGroupError{fmt.Errorf("tool %q from %q is unavailable in the startup catalog", member.Tool, member.Upstream)}
+		return invalidGroupError{fmt.Errorf("tool %q from %q is unavailable in the current catalog", member.Tool, member.Upstream)}
 	}
 
 	next := maps.Clone(g.groups)
-	next[definition.Name] = g.buildGroup(definition)
+	next[definition.Name] = g.buildGroup(definition, catalog)
 	if err := g.publish(next); err != nil {
 		return err
 	}
@@ -157,6 +160,38 @@ func toolGroupsPath(mcpPath string) string {
 	return strings.TrimRight(mcpPath, "/") + "/groups/"
 }
 
+// GroupsUsing returns the names of saved groups that reference this source.
+func (g *ToolGroups) GroupsUsing(source config.ToolSource) []string {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	var names []string
+	for name, group := range g.groups {
+		if slices.ContainsFunc(group.config.Tools, func(tool config.GroupTool) bool { return tool.ToolSource == source }) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func (g *ToolGroups) currentGroup(name string) publishedGroup {
+	g.mu.RLock()
+	group := g.groups[name]
+	g.mu.RUnlock()
+	if group.server == nil || group.revision == g.source.currentCatalog().revision {
+		return group
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	group = g.groups[name]
+	catalog := g.source.currentCatalog()
+	if group.server != nil && group.revision != catalog.revision {
+		group = g.buildGroup(group.config, catalog)
+		g.groups[name] = group
+	}
+	return group
+}
+
 type groupServerKey struct{}
 
 func (g *ToolGroups) httpHandler(tunneled bool) http.Handler {
@@ -167,9 +202,7 @@ func (g *ToolGroups) httpHandler(tunneled bool) http.Handler {
 		DisableLocalhostProtection: tunneled,
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		g.mu.RLock()
-		group := g.groups[req.PathValue("group")]
-		g.mu.RUnlock()
+		group := g.currentGroup(req.PathValue("group"))
 		if group.server == nil {
 			http.NotFound(w, req)
 			return

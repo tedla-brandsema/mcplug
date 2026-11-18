@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLI tools · MCPlug</title>
+  <link rel="stylesheet" href="/toolgroups/style.css">
+</head>
+<body>
+  <header class="bar"><a href="/">MCPlug</a><a href="/">Tool groups</a><span aria-current="page">CLI tools</span></header>
+  <div class="workspace">
+    <aside>
+      <nav aria-label="CLI tools">
+        <a class="new" href="/cli-tools/"{{if not .Name}} aria-current="page"{{end}}>New CLI tool</a>
+        {{range .Tools}}
+        <a href="/cli-tools/{{.Name}}"{{if eq .Name $.Name}} aria-current="page"{{end}}>
+          {{.Name}} <small>{{if .Published}}Published{{else}}Draft{{end}}</small>
+        </a>
+        {{end}}
+      </nav>
+    </aside>
+    <main>
+      <header class="intro">
+        <h1>{{if .Name}}{{.Name}}{{else}}New CLI tool{{end}}</h1>
+        {{if .IsPublished}}<p>Published{{if .Changed}} · Unpublished draft changes{{end}}</p>{{else if .HasDraft}}<p>Draft</p>{{end}}
+      </header>
+      {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+      {{if eq .Saved "draft"}}<p class="notice" role="status">Draft saved.</p>{{end}}
+      {{if eq .Saved "published"}}<p class="notice" role="status">Published. MCPlug refreshes the tool catalog automatically.</p>{{end}}
+      {{if eq .Saved "unpublished"}}<p class="notice" role="status">Unpublished.</p>{{end}}
+      {{if .Groups}}<p class="notice">Groups using this tool{{range .Groups}} <a href="/groups/{{.}}"><code>{{.}}</code></a>{{end}}</p>{{end}}
+      <form class="cli-form" method="post" action="{{if .Name}}/cli-tools/{{.Name}}/draft{{else}}/cli-tools/{{end}}">
+        <input type="hidden" name="csrf" value="{{.Token}}">
+        {{if not .Name}}
+        <label class="field">Tool name
+          <input type="text" name="name" value="{{.Fields.Tool.Name}}" placeholder="git_status" required maxlength="64">
+        </label>
+        {{end}}
+        <label class="field">Description
+          <input type="text" name="description" value="{{.Fields.Tool.Description}}">
+        </label>
+        <div class="cli-columns">
+          <label class="field">Executable
+            <input type="text" name="command" value="{{.Fields.Tool.Command}}" placeholder="git">
+          </label>
+          <label class="field">Working directory
+            <input type="text" name="cwd" value="{{.Fields.Tool.Cwd}}" placeholder="/path/to/project">
+          </label>
+        </div>
+        <label class="field">Arguments (JSON array)
+          <textarea name="args" rows="4" placeholder='["status", "--short", "--", "${path}"]'>{{.Fields.Args}}</textarea>
+        </label>
+        <label class="field">Typed inputs (JSON array)
+          <textarea name="inputs" rows="4" placeholder='[{"name":"path","type":"string"}]'>{{.Fields.Inputs}}</textarea>
+        </label>
+        <p class="hint">Use a whole argument such as <code>${path}</code> to reference a required input. Input types are string, integer, number, and boolean.</p>
+        <div class="cli-columns">
+          <label class="field">Timeout in seconds
+            <input type="number" name="timeout" min="0" max="300" value="{{.Fields.Timeout}}" placeholder="30">
+          </label>
+          <label class="field">Output limit in bytes
+            <input type="number" name="limit" min="0" max="1048576" value="{{.Fields.Limit}}" placeholder="65536">
+          </label>
+        </div>
+        <div class="actions"><button class="primary" type="submit">Save draft</button></div>
+      </form>
+      <div class="publication">
+        {{if .HasDraft}}
+        <form method="post" action="/cli-tools/{{.Name}}/publish">
+          <input type="hidden" name="csrf" value="{{.Token}}">
+          <button type="submit">Publish saved draft</button>
+        </form>
+        {{end}}
+        {{if .IsPublished}}
+        <form method="post" action="/cli-tools/{{.Name}}/unpublish">
+          <input type="hidden" name="csrf" value="{{.Token}}">
+          <button class="danger" type="submit">Unpublish</button>
+        </form>
+        {{end}}
+      </div>
+    </main>
+  </div>
+</body>
+</html>

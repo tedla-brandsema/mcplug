@@ -20,9 +20,10 @@ import (
 // one client session across calls. Restart supervision is layered on top by
 // the supervisor; this type itself is single-shot.
 type stdioUpstream struct {
-	name   string
-	cfg    config.MCPServer
-	logger *slog.Logger
+	name        string
+	cfg         config.MCPServer
+	logger      *slog.Logger
+	notifyTools func()
 
 	mu      sync.Mutex
 	session *mcp.ClientSession
@@ -66,7 +67,13 @@ func (u *stdioUpstream) Connect(ctx context.Context) error {
 
 	// The child must outlive the connect timeout, so the command context is
 	// detached from ctx on purpose.
-	session, err := mcp.NewClient(clientImplementation(), nil).Connect(ctx, &mcp.CommandTransport{
+	session, err := mcp.NewClient(clientImplementation(), &mcp.ClientOptions{
+		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) {
+			if u.notifyTools != nil {
+				u.notifyTools()
+			}
+		},
+	}).Connect(ctx, &mcp.CommandTransport{
 		Command: u.newCmd(context.Background()),
 	}, nil)
 	if err != nil {
