@@ -34,11 +34,13 @@ func main() {
 	}
 
 	var configPath string
+	var manageToolGroups bool
 	flag.Usage = func() {
 		printUsage()
 		flag.PrintDefaults()
 	}
 	flag.StringVar(&configPath, "config", "", "path to config file; defaults to the global user config")
+	flag.BoolVar(&manageToolGroups, "manage-tool-groups", false, "serve the tool group editor on a separate loopback listener")
 	flag.Parse()
 
 	cfg, resolvedConfigPath, err := config.LoadOrCreate(configPath)
@@ -51,6 +53,10 @@ func main() {
 
 	if warning := config.WorldReadableWarning(resolvedConfigPath, cfg); warning != "" {
 		logger.Warn(warning)
+	}
+	if manageToolGroups && cfg.Server.Transport == "stdio" {
+		logger.Error("-manage-tool-groups requires http or http_ngrok transport")
+		os.Exit(1)
 	}
 	if len(cfg.MCPServers) == 0 {
 		logger.Warn("no mcpServers configured; the gateway will expose zero tools")
@@ -87,6 +93,12 @@ func main() {
 		}
 
 	case "http", "http_ngrok":
+		groups, err := server.LoadToolGroups(resolvedConfigPath+".groups.json", logger)
+		if err != nil {
+			logger.Error("create tool groups", "error", err)
+			os.Exit(1)
+		}
+
 		authenticator, err := auth.New(auth.Config{
 			Mode:            string(cfg.Server.Auth.Mode),
 			TokenEnv:        cfg.Server.Auth.TokenEnv,
@@ -106,6 +118,7 @@ func main() {
 			Authenticator: authenticator,
 			Logger:        logger,
 			Tunneled:      cfg.Server.Transport == "http_ngrok",
+			ToolGroups:    groups,
 		})
 		if err != nil {
 			logger.Error("create http handler", "error", err)
@@ -130,6 +143,15 @@ func main() {
 			}
 
 			logger.Info("plug public endpoint ready", "mcp_url", mcpURL)
+		}
+
+		if manageToolGroups {
+			editorURL, err := groups.StartManager(ctx, cfg.Server.Path)
+			if err != nil {
+				logger.Error("start tool group editor", "error", err)
+				os.Exit(1)
+			}
+			logger.Info("tool group editor ready", "url", editorURL)
 		}
 
 		logger.Info(
@@ -164,7 +186,8 @@ func printUsage() {
 	os.Stderr.WriteString(`plug - MCPlug, an MCP aggregating gateway
 
 Usage:
-  plug [-config path]   run the gateway with the configured transport
+  plug [-config path] [-manage-tool-groups]
+                        run the gateway with the configured transport
   plug init [-path p]   write a starter config with example mcpServers
   plug ls [-config p]   probe configured mcpServers and list their tools
   plug help             show this help

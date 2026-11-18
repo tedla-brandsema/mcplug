@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+* HTTP tool groups expose selected tools from any configured upstream on a dedicated MCP endpoint, with optional aliases. Run `plug -manage-tool-groups` to create, edit, disable, or delete groups in a local browser. Group definitions persist alongside the selected config and update live.
+
 ## v0.5.1
 
 ### Fixed

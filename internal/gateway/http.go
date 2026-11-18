@@ -14,6 +14,7 @@ type HTTPOptions struct {
 	Path          string
 	Authenticator auth.Authenticator
 	Logger        *slog.Logger
+	ToolGroups    *ToolGroups
 
 	// Tunneled indicates requests reach this loopback listener through a
 	// public tunnel (e.g. ngrok), so the Host header legitimately differs
@@ -52,6 +53,9 @@ func (s *Server) HTTPHandler(opts HTTPOptions) (http.Handler, error) {
 	mux := http.NewServeMux()
 
 	mux.Handle(path, authenticateHTTP(authenticator, logger, mcpHandler))
+	if opts.ToolGroups != nil {
+		mux.Handle(toolGroupsPath(path)+"{group}", authenticateHTTP(authenticator, logger, opts.ToolGroups.httpHandler(opts.Tunneled)))
+	}
 
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

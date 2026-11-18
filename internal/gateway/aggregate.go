@@ -13,11 +13,10 @@ import (
 	"github.com/tedla-brandsema/mcplug/internal/upstream"
 )
 
-// route maps an exposed tool name back to its upstream and original name.
-// Keeping the map explicit keeps the naming policy swappable.
-type route struct {
-	upstream upstream.Upstream
-	tool     string
+// routedTool preserves the filtered catalog entry and its upstream route.
+type routedTool struct {
+	definition *mcp.Tool
+	upstream   upstream.Upstream
 }
 
 // BuildServer assembles the aggregated MCP server from already-started
@@ -32,12 +31,14 @@ func BuildServer(cfg config.Config, startup *upstream.StartupResult, logger *slo
 		logger = slog.Default()
 	}
 
-	server := mcp.NewServer(&mcp.Implementation{
+	implementation := mcp.Implementation{
 		Name:    cfg.Server.Name,
 		Version: cfg.Server.Version,
-	}, nil)
+	}
+	server := mcp.NewServer(&implementation, nil)
 
-	routes := make(map[string]route)
+	routes := make(map[string]string)
+	catalog := make(map[config.ToolSource]routedTool)
 
 	for _, active := range startup.ActiveUpstreams {
 		name := active.Upstream.Name()
@@ -60,23 +61,23 @@ func BuildServer(cfg config.Config, startup *upstream.StartupResult, logger *slo
 		for _, tool := range tools {
 			exposed := prefix + "_" + tool.Name
 			if existing, ok := routes[exposed]; ok {
-				return nil, fmt.Errorf("exposed tool name %q from upstream %q collides with upstream %q", exposed, name, existing.upstream.Name())
+				return nil, fmt.Errorf("exposed tool name %q from upstream %q collides with upstream %q", exposed, name, existing)
 			}
-			routes[exposed] = route{upstream: active.Upstream, tool: tool.Name}
-
 			clone, err := cloneTool(tool)
 			if err != nil {
 				return nil, fmt.Errorf("clone tool %q from upstream %q: %w", tool.Name, name, err)
 			}
 			clone.Name = exposed
 
+			routes[exposed] = name
+			catalog[config.ToolSource{Upstream: name, Tool: tool.Name}] = routedTool{definition: clone, upstream: active.Upstream}
 			server.AddTool(clone, proxyHandler(logger, active.Upstream, tool.Name))
 		}
 	}
 
 	logger.Info("aggregated upstream tools", "upstreams", len(startup.ActiveUpstreams), "tools", len(routes))
 
-	return &Server{MCP: server}, nil
+	return &Server{MCP: server, implementation: implementation, tools: catalog}, nil
 }
 
 // cloneTool deep-copies a tool definition via JSON so renaming the clone can

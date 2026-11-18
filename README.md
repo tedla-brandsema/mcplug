@@ -10,7 +10,8 @@ MCPlug fills the gap. You describe your servers in a Claude/Cursor-compatible `m
 
 - spawns stdio entries as supervised child processes (restarted with backoff if they crash);
 - connects to `url` entries over streamable HTTP;
-- aggregates every tool into one MCP server, each tool prefixed with its server name (`filesystem_read_file`, `git_status`, …);
+- aggregates the configured tools into one MCP server, each tool prefixed with its server name (`filesystem_read_file`, `git_status`, …);
+- serves named HTTP tool groups with selected tools and optional aliases, managed in a local browser;
 - serves the aggregate over stdio, localhost HTTP, or HTTP + ngrok;
 - authenticates remote clients with bearer tokens or OIDC.
 
@@ -74,6 +75,18 @@ bunx @modelcontextprotocol/inspector ./bin/plug
 ```
 
 For a complete first-run path, see the [quick start](docs/quick-start.md).
+
+## Tool groups
+
+With `http` or `http_ngrok` transport configured, run:
+
+```bash
+./bin/plug -config path/to/mcplug.cfg.json -manage-tool-groups
+```
+
+Open the URL from the `tool group editor ready` log. Name a group, select tools across your upstreams, and optionally give them aliases. Point your MCP client at the group's endpoint, for example `http://127.0.0.1:8080/mcp/groups/research`.
+
+Groups are saved next to your config and are served on later runs with or without the editor flag. See [Tool groups](docs/tool-groups.md) for routing, persistence, and authentication.
 
 ## Configuration
 

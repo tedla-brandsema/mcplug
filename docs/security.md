@@ -5,13 +5,16 @@ MCPlug is security-sensitive software: it executes the programs you configure an
 ## Trust boundaries
 
 - **MCPlug does not sandbox upstream servers.** stdio children run with the same OS privileges as the MCPlug process. A malicious or compromised upstream server can do anything your user account can. Configure only servers you trust.
-- **Connected clients get every aggregated tool.** If the filesystem server you configure can write files, every client that can reach the MCPlug endpoint can write files. Use `includeTools`/`excludeTools` to narrow what is exposed.
+- **Clients authorized for the aggregate get every aggregated tool.** If the filesystem server you configure can write files, a client that can reach and authenticate to the aggregate can write files. Use `includeTools`/`excludeTools` to narrow what is exposed.
+- **Tool groups share the gateway's HTTP authentication.** A group restricts which tools its endpoint can list or invoke. The same credential also grants access to the aggregate. For a group-only client, enforce endpoint-level access with a reverse proxy and block direct access to the gateway listener.
+- **The optional group editor trusts local processes.** Enable `-manage-tool-groups` on a trusted machine. The editor binds a separate IPv4 loopback port and checks its Host, browser origin metadata, and a form token. Keep the editor port local.
 - **Commands are executed directly** with `exec` (argv as configured), never through a shell. There is no shell-expansion or injection surface in the config itself.
 
 ## Secrets
 
 - `mcpServers.*.env` and `mcpServers.*.headers` values may contain credentials. MCPlug never logs these values, and redacts values whose keys look secret-like (`token`, `authorization`, `api_key`, `apikey`, `secret`, `password`, `bearer`) in any config output.
 - Config files created by MCPlug use mode 0600. MCPlug warns at startup when a config containing `headers`/`env` values is world-readable; fix with `chmod 600`.
+- The group editor saves its separate definitions file with mode 0600. The file holds group names, tool names, aliases, and enablement.
 - Bearer tokens for MCPlug's own auth are read from the environment (`auth.token_env`), never stored in the config.
 
 ## Exposure guidance
