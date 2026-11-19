@@ -4,7 +4,7 @@ MCPlug is a pure MCP aggregating gateway (see README.md). Agents working here fo
 
 ## Non-negotiables
 
-**Unit tests are first class.** Every behavior change ships with tests in the same change, at production level: table tests for pure logic, integration tests for lifecycle behavior (the self-exec MCP child pattern in `lib/core/upstream/supervisor_test.go` is the reference). Supervisor, config validation, sanitizer, filtering, and error-mapping changes are untested only if you can argue why in the PR. `go test ./...` and `go vet ./...` must pass; supervisor changes must also pass `go test -race ./lib/core/upstream/`.
+**Unit tests are first class.** Every behavior change ships with tests in the same change, at production level. Use table tests for pure logic and integration tests for lifecycle behavior (the self-exec MCP child pattern in `lib/core/upstream/supervisor_test.go` is the reference). Supervisor, config validation, sanitizer, filtering, and error-mapping changes are untested only if you can argue why in the PR. Run `go test ./app/plug/... ./lib/cli/... ./lib/core/...`, `go vet ./app/plug/... ./lib/cli/... ./lib/core/...`, and the Unix launcher test `go test ./scripts/openai_tunnel_test.go`. Supervisor changes must also pass `go test -race ./lib/core/upstream/`.
 
 **Logging is first class.** All logging goes through `log/slog` with structured fields — no `fmt.Print*` outside CLI user output. State transitions, upstream lifecycle events, and proxied calls (latency + failure category) are logged with stable field names (`upstream`, `tool`, `from`, `to`, `error`). Never log header values, env values, or anything matching the secret-key list in `lib/core/config/redact.go`; route any config echo through `RedactValue`.
 
@@ -41,4 +41,4 @@ Every behavior change lands a `CHANGELOG.md` entry under `## [Unreleased]` in th
 - Ordinary `fix:`/`feat:` changes accumulate under `[Unreleased]` and ship together on a cadence or when enough has piled up to be worth tagging.
 - Breaking changes (`!` in the prefix) bump the minor version (`0.N` → `0.N+1`); we are pre-1.0, so minor acts as major. Never tag `v1`/`v2` (see the versioning policy in the README).
 
-To cut a release: move the `[Unreleased]` entries under a new `## vX.Y.Z` heading, commit, then `git tag vX.Y.Z`.
+To cut an application release, move the `[Unreleased]` entries under a new `## vX.Y.Z` heading, commit, then run `git tag app/plug/vX.Y.Z`. Library releases use their own `lib/core/vX.Y.Z` and `lib/cli/vX.Y.Z` tags. See [Module releases](CONTRIBUTING.md#module-releases) for dependency order.

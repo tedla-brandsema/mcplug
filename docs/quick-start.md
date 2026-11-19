@@ -4,7 +4,7 @@ This guide runs MCPlug locally over stdio, aggregating the reference filesystem 
 
 ## Before you begin
 
-- Go 1.25+ to build MCPlug.
+- Go 1.27.1 or later to build MCPlug.
 - `npx` (Node.js) for the reference filesystem server.
 - `uvx` (uv) for the reference git server — optional.
 

@@ -20,7 +20,8 @@ if [[ -z "${MCPLUG_TOKEN:-}" ]]; then
 fi
 
 echo "Running tests..."
-go test ./...
+go test ./app/plug/... ./lib/cli/... ./lib/core/...
+go test ./scripts/openai_tunnel_test.go
 
 echo "Building plug..."
 mkdir -p ./bin

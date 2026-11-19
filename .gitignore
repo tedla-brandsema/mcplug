@@ -19,9 +19,11 @@ bin/
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
-# Go workspace file
+# Keep the repository workspace and its checksums, ignore nested workspaces.
 go.work
 go.work.sum
+!/go.work
+!/go.work.sum
 
 # env file
 .env

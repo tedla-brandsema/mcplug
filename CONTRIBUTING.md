@@ -16,7 +16,7 @@ cd mcplug
 Build and test before making changes:
 
 ```bash
-go test ./...
+go test ./app/plug/... ./lib/cli/... ./lib/core/...
 go build ./app/plug
 ```
 
@@ -26,11 +26,18 @@ Run these checks before opening a pull request:
 
 ```bash
 gofmt -w .
-go test ./...
+go test ./app/plug/... ./lib/cli/... ./lib/core/...
+go vet ./app/plug/... ./lib/cli/... ./lib/core/...
 go build ./app/plug
 ```
 
-CI checks formatting, tests, and build.
+On Unix, run `go test ./scripts/openai_tunnel_test.go` to check the tunnel launcher. CI runs the same checks.
+
+## Module releases
+
+The root `go.work` points to the local modules during development. The `go.mod` files declare the versioned dependencies used when building a release outside the workspace.
+
+Tag each module release with its directory prefix. For the initial library releases, the dependent modules expect `lib/core/v0.1.0` and `lib/cli/v0.1.0`. Make the core version available before the CLI version. Make both available before releasing an application tag such as `app/plug/v0.6.0`. Tags can point to the same commit.
 
 ## Documentation style
 
@@ -91,7 +98,7 @@ Do not commit real tokens, credentials, private paths, or secrets.
 Before opening a pull request, check that:
 
 - the change has a clear user or maintainer benefit;
-- tests pass with `go test ./...`;
+- the workspace tests and vet checks pass;
 - Go files are formatted with `gofmt`;
 - documentation is updated when behavior changes;
 - examples are updated when recommended usage changes;

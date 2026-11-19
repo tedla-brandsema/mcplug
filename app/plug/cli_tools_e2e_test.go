@@ -1,9 +1,11 @@
-package gateway
+package main
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,6 +22,7 @@ import (
 	"github.com/tedla-brandsema/mcplug/lib/cli/definitions"
 	clieditor "github.com/tedla-brandsema/mcplug/lib/cli/editor"
 	"github.com/tedla-brandsema/mcplug/lib/core/config"
+	"github.com/tedla-brandsema/mcplug/lib/core/gateway"
 	"github.com/tedla-brandsema/mcplug/lib/core/upstream"
 )
 
@@ -34,7 +37,7 @@ func TestCLIToolsFixture(t *testing.T) {
 		if len(args) != 2 {
 			os.Exit(2)
 		}
-		if err := cli.Run(context.Background(), definitions.NewStore(args[1]), testLogger()); err != nil {
+		if err := cli.Run(context.Background(), definitions.NewStore(args[1]), slog.New(slog.DiscardHandler)); err != nil {
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -51,33 +54,40 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cli.json")
-	cfg := gatewayConfig(map[string]config.MCPServer{"cli": {
-		Command: exe, Args: []string{"-test.run=^TestCLIToolsFixture$", "--", "cli-server", path},
-	}})
-	startup, err := upstream.StartAll(t.Context(), cfg, testLogger())
+	cfg := config.Config{
+		Server: config.ServerConfig{Name: "mcplug", Version: "test"},
+		MCPServers: map[string]config.MCPServer{"cli": {
+			Command: exe, Args: []string{"-test.run=^TestCLIToolsFixture$", "--", "cli-server", path},
+		}},
+	}
+	logger := slog.New(slog.DiscardHandler)
+	startup, err := upstream.StartAll(t.Context(), cfg, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(startup.Close)
-	server, err := BuildServer(cfg, startup, testLogger())
+	server, err := gateway.BuildServer(cfg, startup, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(startup.WatchTools(t.Context(), server.UpdateTools, testLogger()))
+	t.Cleanup(startup.WatchTools(t.Context(), server.UpdateTools, logger))
 
-	groups := loadTestToolGroups(t, server, filepath.Join(dir, "groups.json"))
+	groups, err := server.LoadToolGroups(filepath.Join(dir, "groups.json"), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
 	editor, err := groups.StartManager(t.Context(), "/mcp", clieditor.CLITools(clieditor.CLIToolsOptions{
 		DefinitionsPath: path,
 		GroupsUsing: func(name string) []string {
 			return groups.GroupsUsing(config.ToolSource{Upstream: "cli", Tool: name})
 		},
-	}, testLogger()))
+	}, logger))
 	if err != nil {
 		t.Fatal(err)
 	}
 	editor = strings.TrimSuffix(editor, "/")
 	web := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	handler, err := server.HTTPHandler(HTTPOptions{ToolGroups: groups, Logger: testLogger()})
+	handler, err := server.HTTPHandler(gateway.HTTPOptions{ToolGroups: groups, Logger: logger})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +98,7 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 	groupRequest(t, web, http.MethodGet, remote.URL+"/cli-tools/", nil, http.StatusNotFound)
 	groupRequest(t, web, http.MethodGet, remote.URL+"/cli-tools/import/", nil, http.StatusNotFound)
 
-	page, _ := groupRequest(t, web, http.MethodGet, editor+"/cli-tools/", nil, http.StatusOK)
+	page := groupRequest(t, web, http.MethodGet, editor+"/cli-tools/", nil, http.StatusOK)
 	csrf := csrfValue(t, page)
 	args := func(label string) string {
 		data, err := json.Marshal([]string{"-test.run=^TestCLIToolsFixture$", "--", "echo", label, "${text}", "${count}", "${verbose}"})
@@ -109,7 +119,7 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 	groupRequest(t, web, http.MethodPost, toolURL+"/publish", mutation, http.StatusSeeOther)
 	awaitToolList(t, aggregate, "cli_hello", "First version")
 
-	page, _ = groupRequest(t, web, http.MethodGet, editor+"/", nil, http.StatusOK)
+	page = groupRequest(t, web, http.MethodGet, editor+"/", nil, http.StatusOK)
 	if !strings.Contains(page, "cli_hello") || !strings.Contains(page, "/cli-tools/") {
 		t.Fatal("editor did not show the published tool")
 	}
@@ -145,7 +155,7 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 		t.Fatalf("CLI switch output: %v", withSwitch.StructuredContent)
 	}
 
-	page, _ = groupRequest(t, web, http.MethodGet, toolURL, nil, http.StatusOK)
+	page = groupRequest(t, web, http.MethodGet, toolURL, nil, http.StatusOK)
 	if !strings.Contains(page, "/groups/desk") {
 		t.Fatal("CLI editor did not show the affected group")
 	}
@@ -181,6 +191,56 @@ func csrfValue(t *testing.T, page string) string {
 		t.Fatal("editor form is missing its CSRF token")
 	}
 	return match[1]
+}
+
+func groupRequest(t *testing.T, client *http.Client, method, address string, form url.Values, status int) string {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, address, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != status {
+		t.Fatalf("%s %s = %d %s, want %d", method, address, res.StatusCode, body, status)
+	}
+	return string(body)
+}
+
+func connectGroupClient(t *testing.T, client *http.Client, endpoint string) *mcp.ClientSession {
+	t.Helper()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "test"}, nil).
+		Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session
+}
+
+func assertGroupTools(t *testing.T, session *mcp.ClientSession, want ...string) {
+	t.Helper()
+	list, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, tool := range list.Tools {
+		got = append(got, tool.Name)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("tools = %v, want %v", got, want)
+	}
 }
 
 func awaitToolList(t *testing.T, session *mcp.ClientSession, name, description string) {

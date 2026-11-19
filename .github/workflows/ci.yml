@@ -21,8 +21,13 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: app/plug/go.mod
           cache: true
+          cache-dependency-path: |
+            app/plug/go.sum
+            lib/cli/go.sum
+            lib/core/go.sum
+            go.work.sum
 
       - name: Check formatting
         run: |
@@ -34,7 +39,12 @@ jobs:
           fi
 
       - name: Run tests
-        run: go test ./...
+        run: |
+          go test ./app/plug/... ./lib/cli/... ./lib/core/...
+          go test ./scripts/openai_tunnel_test.go
+
+      - name: Vet
+        run: go vet ./app/plug/... ./lib/cli/... ./lib/core/...
 
       - name: Build
-        run: go build ./app/...
+        run: go build ./app/plug

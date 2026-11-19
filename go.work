@@ -1,0 +1,12 @@
+go 1.27.1
+
+use (
+	./app/plug
+	./lib/cli
+	./lib/core
+)
+
+// Resolve the pinned sibling versions locally when reading the workspace graph.
+replace github.com/tedla-brandsema/mcplug/lib/cli v0.1.0 => ./lib/cli
+
+replace github.com/tedla-brandsema/mcplug/lib/core v0.1.0 => ./lib/core

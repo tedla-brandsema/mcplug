@@ -14,6 +14,8 @@
 ### Changed
 
 * Build the single `plug` executable from `app/plug`. CLI tool code lives in `lib/cli`, and gateway code lives in `lib/core`.
+* Version `app/plug`, `lib/cli`, and `lib/core` as separate Go modules in one repository. The root Go workspace builds all three from a clone.
+* Require Go 1.27.1 or later to build MCPlug.
 
 ## v0.5.1
 

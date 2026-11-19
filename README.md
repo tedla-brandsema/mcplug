@@ -25,7 +25,7 @@ Build:
 ```bash
 git clone https://github.com/tedla-brandsema/mcplug.git
 cd mcplug
-go test ./...
+go test ./app/plug/... ./lib/cli/... ./lib/core/...
 go build -o ./bin/plug ./app/plug
 ```
 
@@ -95,8 +95,10 @@ Run `plug -ui` and open **CLI tools**. Import a local executable to generate edi
 
 ## Repository layout
 
-- `app/plug` contains the entry point for the `plug` executable.
-- `lib/cli` contains the CLI tool worker, definitions, command discovery, and browser editor.
+The repository contains three Go modules. The root `go.work` builds them together from a clone.
+
+- `app/plug` contains the `plug` executable and depends on both libraries.
+- `lib/cli` contains the CLI tool worker, definitions, command discovery, and browser editor. It depends on `lib/core`.
 - `lib/core` contains the gateway, config, authentication, upstream management, and shared support code.
 
 ## Configuration
