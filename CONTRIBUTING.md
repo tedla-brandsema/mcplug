@@ -41,6 +41,7 @@ The shadcn editor source lives in `frontend/`. Use the Bun version declared in `
 cd frontend
 bun install --frozen-lockfile
 bun run check
+bun test
 bun run build
 ```
 

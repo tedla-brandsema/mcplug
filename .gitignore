@@ -10,6 +10,7 @@
 bin/
 /plug
 frontend/node_modules/
+/app/plug/web/.build-*/
 
 # Test binary, built with `go test -c`
 *.test

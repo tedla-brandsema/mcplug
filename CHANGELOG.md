@@ -18,6 +18,10 @@
 * Require Go 1.27.1 or later to build MCPlug.
 * Rebuild the local browser UI with shadcn components and Bun. The compiled frontend is embedded in `plug` and served from the local editor listener.
 
+### Fixed
+
+* Keep the Go embed files available while Bun rebuilds the frontend.
+
 ## v0.5.1
 
 ### Fixed

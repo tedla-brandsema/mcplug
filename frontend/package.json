@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "bun@1.4.0",
   "scripts": {
-    "build": "bunx --bun vite build",
+    "build": "bun run build.ts",
     "check": "bunx --bun tsc --noEmit"
   },
   "dependencies": {

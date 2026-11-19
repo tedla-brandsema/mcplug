@@ -8,7 +8,12 @@ export default defineConfig({
     alias: { "@": new URL("./src", import.meta.url).pathname },
   },
   build: {
-    outDir: "../app/plug/web",
-    emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        entryFileNames: "assets/[name].js",
+        chunkFileNames: "assets/[name].js",
+        assetFileNames: "assets/[name][extname]",
+      },
+    },
   },
 })
