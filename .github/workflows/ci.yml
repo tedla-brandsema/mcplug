@@ -29,6 +29,26 @@ jobs:
             lib/core/go.sum
             go.work.sum
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: frontend/package.json
+
+      - name: Check frontend
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run build
+
+      - name: Check embedded frontend
+        run: |
+          if [ -n "$(git status --porcelain -- app/plug/web)" ]; then
+            echo "Rebuild and commit the frontend bundle under app/plug/web."
+            git status --short -- app/plug/web
+            exit 1
+          fi
+
       - name: Check formatting
         run: |
           files="$(gofmt -l .)"

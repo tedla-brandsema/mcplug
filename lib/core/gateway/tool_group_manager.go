@@ -3,9 +3,7 @@ package gateway
 import (
 	"cmp"
 	"context"
-	"embed"
 	"errors"
-	"html/template"
 	"maps"
 	"net/http"
 	"net/url"
@@ -16,39 +14,33 @@ import (
 	"github.com/tedla-brandsema/mcplug/lib/core/config"
 )
 
-//go:embed toolgroups/*
-var managerAssets embed.FS
-
-var managerPage = template.Must(template.ParseFS(managerAssets, "toolgroups/index.html"))
-
 // StartManager gives local operators a browser UI on a dedicated loopback
 // listener. The MCP listener and its tunnel never serve this handler.
-func (g *ToolGroups) StartManager(ctx context.Context, mcpPath string, cliEditor http.Handler) (string, error) {
+func (g *ToolGroups) StartManager(ctx context.Context, mcpPath string, cliEditor, frontend http.Handler) (string, error) {
 	return adminui.Start(ctx, g.logger, func(host string) http.Handler {
-		return g.managerHandler(host, mcpPath, cliEditor)
+		return g.managerHandler(host, mcpPath, cliEditor, frontend)
 	})
 }
 
 type groupEditor struct {
-	groups    *ToolGroups
-	basePath  string
-	form      adminui.Form
-	cliEditor bool
+	groups   *ToolGroups
+	basePath string
+	form     adminui.Form
 }
 
-func (g *ToolGroups) managerHandler(host, mcpPath string, cliEditor http.Handler) http.Handler {
-	editor := groupEditor{groups: g, basePath: toolGroupsPath(mcpPath), form: adminui.NewForm(), cliEditor: cliEditor != nil}
+func (g *ToolGroups) managerHandler(host, mcpPath string, cliEditor, frontend http.Handler) http.Handler {
+	editor := groupEditor{groups: g, basePath: toolGroupsPath(mcpPath), form: adminui.NewForm()}
 	mux := http.NewServeMux()
-	assets := http.FileServerFS(managerAssets)
-	mux.Handle("GET /toolgroups/style.css", assets)
-	mux.Handle("GET /toolgroups/editor.js", assets)
-	mux.HandleFunc("GET /{$}", editor.show)
-	mux.HandleFunc("GET /groups/{group}", editor.show)
-	mux.HandleFunc("POST /groups", editor.save)
-	mux.HandleFunc("POST /groups/{group}", editor.save)
-	mux.HandleFunc("POST /groups/{group}/delete", editor.delete)
+	mux.HandleFunc("GET /api/groups", editor.show)
+	mux.HandleFunc("GET /api/groups/{group}", editor.show)
+	mux.HandleFunc("POST /api/groups", editor.save)
+	mux.HandleFunc("POST /api/groups/{group}", editor.save)
+	mux.HandleFunc("POST /api/groups/{group}/delete", editor.delete)
 	if cliEditor != nil {
-		mux.Handle("/cli-tools/", cliEditor)
+		mux.Handle("/api/cli-tools/", cliEditor)
+	}
+	if frontend != nil {
+		mux.Handle("/", frontend)
 	}
 	return adminui.Protect(host, mux)
 }
@@ -97,7 +89,7 @@ func (e groupEditor) save(w http.ResponseWriter, req *http.Request) {
 		e.render(w, group, create, false, message, status)
 		return
 	}
-	http.Redirect(w, req, "/groups/"+group.Name+"?saved=1", http.StatusSeeOther)
+	http.Redirect(w, req, "/api/groups/"+group.Name+"?saved=1", http.StatusSeeOther)
 }
 
 func (e groupEditor) delete(w http.ResponseWriter, req *http.Request) {
@@ -109,7 +101,7 @@ func (e groupEditor) delete(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, message, status)
 		return
 	}
-	http.Redirect(w, req, "/?deleted=1", http.StatusSeeOther)
+	http.Redirect(w, req, "/api/groups?deleted=1", http.StatusSeeOther)
 }
 
 func (e groupEditor) mutationError(err error) (string, int) {
@@ -122,13 +114,24 @@ func (e groupEditor) mutationError(err error) (string, int) {
 }
 
 type toolChoice struct {
-	Key         string
-	Name        string
-	Upstream    string
-	Description string
-	Available   bool
-	Selected    bool
-	Alias       string
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Upstream    string `json:"upstream"`
+	Description string `json:"description"`
+	Available   bool   `json:"available"`
+	Selected    bool   `json:"selected"`
+	Alias       string `json:"alias"`
+}
+
+type groupPage struct {
+	Groups  []config.ToolGroup `json:"groups"`
+	Current config.ToolGroup   `json:"current"`
+	Tools   []toolChoice       `json:"tools"`
+	Create  bool               `json:"create"`
+	Changed bool               `json:"changed"`
+	Path    string             `json:"path"`
+	CSRF    string             `json:"csrf"`
+	Error   string             `json:"error,omitempty"`
 }
 
 func toolFormKey(source config.ToolSource) string {
@@ -173,24 +176,8 @@ func (e groupEditor) render(w http.ResponseWriter, current config.ToolGroup, cre
 		return cmp.Compare(a.Name, b.Name)
 	})
 
-	page := struct {
-		Groups                     []config.ToolGroup
-		Current                    config.ToolGroup
-		Tools                      []toolChoice
-		Create, Changed, CLIEditor bool
-		Action, Path, CSRF         string
-		Error                      string
-	}{
+	adminui.WriteJSON(w, e.groups.logger, status, groupPage{
 		Groups: groups, Current: current, Tools: tools, Create: create,
-		Changed: changed, Action: "/groups", Path: e.basePath + current.Name, CSRF: e.form.Token, Error: message, CLIEditor: e.cliEditor,
-	}
-	if !create {
-		page.Action += "/" + current.Name
-	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := managerPage.Execute(w, page); err != nil {
-		e.groups.logger.Error("render tool group editor", "error", err)
-	}
+		Changed: changed, Path: e.basePath + current.Name, CSRF: e.form.Token, Error: message,
+	})
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -98,17 +99,24 @@ func TestLocalBrowserUI(t *testing.T) {
 				return
 			}
 
-			page := getUIPage(t, ctx, editorURL)
-			if !strings.Contains(page, "Tool groups") || !strings.Contains(page, `href="/cli-tools/"`) {
-				t.Fatal("the main page should show Tool groups and link to CLI tools")
+			index := getUIPage(t, ctx, editorURL)
+			assets := regexp.MustCompile(`(?:src|href)="(/assets/[^"]+)"`).FindAllStringSubmatch(index, -1)
+			if !strings.Contains(index, `<div id="root"></div>`) || len(assets) < 2 {
+				t.Fatal("the editor should serve the embedded frontend and its assets")
 			}
+			for _, asset := range assets {
+				if body := getUIPage(t, ctx, strings.TrimSuffix(editorURL, "/")+asset[1]); body == "" || body == index {
+					t.Fatalf("asset %s did not return its static contents", asset[1])
+				}
+			}
+			if page := getUIPage(t, ctx, editorURL+"cli-tools/import/"); page != index {
+				t.Fatal("the CLI import deep link should serve the frontend index")
+			}
+			page := getUIPage(t, ctx, editorURL+"api/groups")
 			if tc.withCLI && !strings.Contains(page, "commands_configured_tool") {
 				t.Fatal("the gateway did not list the bundled worker's published tool")
 			}
-			page = getUIPage(t, ctx, editorURL+"cli-tools/")
-			if !strings.Contains(page, "New CLI tool") || !strings.Contains(page, "Import a CLI") {
-				t.Fatal("the CLI tools page should show its editor and import link")
-			}
+			page = getUIPage(t, ctx, editorURL+"api/cli-tools/")
 			if tc.withCLI {
 				if !strings.Contains(page, "configured_tool") {
 					t.Fatal("the CLI tools page did not use the configured definitions file")
@@ -116,8 +124,8 @@ func TestLocalBrowserUI(t *testing.T) {
 			} else if !strings.Contains(page, ".cli-tools.json") {
 				t.Fatal("the CLI tools page did not show the standalone definitions path")
 			}
-			if page := getUIPage(t, ctx, editorURL+"cli-tools/import/"); !strings.Contains(page, "Discover commands") {
-				t.Fatal("the CLI import page should offer command discovery")
+			if page := getUIPage(t, ctx, editorURL+"api/cli-tools/import/"); !strings.Contains(page, `"csrf":`) {
+				t.Fatal("the CLI import API should return a form token")
 			}
 		})
 	}

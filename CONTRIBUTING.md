@@ -33,6 +33,19 @@ go build ./app/plug
 
 On Unix, run `go test ./scripts/openai_tunnel_test.go` to check the tunnel launcher. CI runs the same checks.
 
+## Frontend development
+
+The shadcn editor source lives in `frontend/`. Use the Bun version declared in `frontend/package.json` to check and rebuild it.
+
+```bash
+cd frontend
+bun install --frozen-lockfile
+bun run check
+bun run build
+```
+
+Commit the generated files under `app/plug/web` with their source changes. The Go build embeds that bundle in `plug`. CI checks that the Bun build reproduces the committed files.
+
 ## Module releases
 
 The root `go.work` points to the local modules during development. The `go.mod` files declare the versioned dependencies used when building a release outside the workspace.

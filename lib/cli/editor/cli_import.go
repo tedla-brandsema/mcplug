@@ -1,35 +1,35 @@
 package editor
 
 import (
-	_ "embed"
 	"encoding/json"
-	"html/template"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/tedla-brandsema/mcplug/lib/cli/definitions"
 	"github.com/tedla-brandsema/mcplug/lib/cli/discovery"
+	"github.com/tedla-brandsema/mcplug/lib/core/adminui"
 )
 
-//go:embed cli_import.html
-var cliImportHTML string
-
-//go:embed cli_import.js
-var cliImportJS []byte
-
-var cliImportPage = template.Must(template.New("cli-import").Parse(cliImportHTML))
-
 type cliCandidate struct {
-	discovery.Command
-	Label, Payload, ProposedName string
-	Exists, Selected             bool
+	Tool         definitions.Tool `json:"tool"`
+	Help         string           `json:"help,omitempty"`
+	Notices      []string         `json:"notices,omitempty"`
+	Label        string           `json:"label"`
+	ProposedName string           `json:"proposedName"`
+	Exists       bool             `json:"exists"`
+	Selected     bool             `json:"selected"`
 }
 
 type cliImportView struct {
-	Token, Executable, Cwd, Error, Manual string
-	Commands                              []cliCandidate
-	Notices, Saved                        []string
+	Token      string         `json:"csrf"`
+	Executable string         `json:"executable"`
+	Cwd        string         `json:"cwd"`
+	Error      string         `json:"error,omitempty"`
+	Manual     string         `json:"manual,omitempty"`
+	Commands   []cliCandidate `json:"commands"`
+	Notices    []string       `json:"notices"`
+	Saved      []string       `json:"saved"`
 }
 
 func candidateView(command discovery.Command) cliCandidate {
@@ -37,20 +37,15 @@ func candidateView(command discovery.Command) cliCandidate {
 	if len(command.Path) > 0 {
 		label += " " + strings.Join(command.Path, " ")
 	}
-	payload, _ := json.Marshal(command.Tool)
-	return cliCandidate{Command: command, Label: label, Payload: string(payload), ProposedName: command.Tool.Name}
+	return cliCandidate{Tool: command.Tool, Help: command.Help, Notices: command.Notices, Label: label, ProposedName: command.Tool.Name}
 }
 
 func (e cliEditor) registerImport(mux *http.ServeMux) {
-	mux.HandleFunc("GET /cli-tools/import/{$}", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /api/cli-tools/import/{$}", func(w http.ResponseWriter, _ *http.Request) {
 		e.renderImport(w, cliImportView{}, http.StatusOK)
 	})
-	mux.HandleFunc("POST /cli-tools/import/{$}", e.discoverCommands)
-	mux.HandleFunc("POST /cli-tools/import/drafts", e.importDrafts)
-	mux.HandleFunc("GET /cli-tools/import.js", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		_, _ = w.Write(cliImportJS)
-	})
+	mux.HandleFunc("POST /api/cli-tools/import/{$}", e.discoverCommands)
+	mux.HandleFunc("POST /api/cli-tools/import/drafts", e.importDrafts)
 }
 
 func (e cliEditor) discoverCommands(w http.ResponseWriter, req *http.Request) {
@@ -137,9 +132,5 @@ func (e cliEditor) importDrafts(w http.ResponseWriter, req *http.Request) {
 
 func (e cliEditor) renderImport(w http.ResponseWriter, view cliImportView, status int) {
 	view.Token = e.form.Token
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := cliImportPage.Execute(w, view); err != nil {
-		e.logger.Error("render CLI import", "error", err)
-	}
+	adminui.WriteJSON(w, e.logger, status, view)
 }

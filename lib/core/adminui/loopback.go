@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -43,6 +44,14 @@ func Protect(host string, next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		handler.ServeHTTP(w, req)
 	})
+}
+
+func WriteJSON(w http.ResponseWriter, logger *slog.Logger, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(data); err != nil {
+		logger.Error("write local editor response", "error", err)
+	}
 }
 
 type Form struct{ Token string }

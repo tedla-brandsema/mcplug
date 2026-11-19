@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -58,11 +57,13 @@ func TestCLIPreviewUsesDraftFormAndPreservesStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := adminui.Protect("127.0.0.1:8080", CLITools(CLIToolsOptions{DefinitionsPath: path}, slog.New(slog.DiscardHandler)))
-	const editor = "http://127.0.0.1:8080/cli-tools"
+	const editor = "http://127.0.0.1:8080/api/cli-tools"
 	page := httptest.NewRecorder()
 	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, editor+"/test_tool", nil))
-	match := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page.Body.String())
-	if page.Code != http.StatusOK || len(match) != 2 {
+	var view struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(page.Body.Bytes(), &view); err != nil || page.Code != http.StatusOK || view.CSRF == "" {
 		t.Fatal("failed to open draft editor")
 	}
 
@@ -72,8 +73,8 @@ func TestCLIPreviewUsesDraftFormAndPreservesStore(t *testing.T) {
 		want               int
 	}{
 		{"missing token", "", "", http.StatusForbidden},
-		{"different origin", match[1], "https://example.com", http.StatusForbidden},
-		{"local", match[1], "", http.StatusOK},
+		{"different origin", view.CSRF, "https://example.com", http.StatusForbidden},
+		{"local", view.CSRF, "", http.StatusOK},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			form.Set("csrf", tt.csrf)

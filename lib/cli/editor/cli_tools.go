@@ -1,11 +1,9 @@
 package editor
 
 import (
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"log/slog"
 	"maps"
@@ -19,16 +17,6 @@ import (
 	"github.com/tedla-brandsema/mcplug/lib/cli/definitions"
 	"github.com/tedla-brandsema/mcplug/lib/core/adminui"
 )
-
-//go:embed cli_tools.html
-var cliPageHTML string
-
-//go:embed cli_builder.js
-var cliBuilderJS []byte
-
-var cliPage = template.Must(template.New("cli-tools").Funcs(template.FuncMap{
-	"inputTypes": definitions.InputTypes,
-}).Parse(cliPageHTML))
 
 type cliEditor struct {
 	store       *definitions.Store
@@ -53,27 +41,23 @@ func CLITools(opts CLIToolsOptions, logger *slog.Logger) http.Handler {
 		editor.setupPath = opts.DefinitionsPath
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /cli-tools/{$}", editor.show)
-	mux.HandleFunc("GET /cli-tools/{tool}", editor.show)
-	mux.HandleFunc("GET /cli-tools/builder.js", func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		_, _ = w.Write(cliBuilderJS)
-	})
-	mux.HandleFunc("POST /cli-tools/{$}", editor.save)
-	mux.HandleFunc("POST /cli-tools/preview", editor.preview)
-	mux.HandleFunc("POST /cli-tools/{tool}/draft", editor.save)
-	mux.HandleFunc("POST /cli-tools/{tool}/publish", editor.publish)
-	mux.HandleFunc("POST /cli-tools/{tool}/unpublish", editor.publish)
+	mux.HandleFunc("GET /api/cli-tools/{$}", editor.show)
+	mux.HandleFunc("GET /api/cli-tools/{tool}", editor.show)
+	mux.HandleFunc("POST /api/cli-tools/{$}", editor.save)
+	mux.HandleFunc("POST /api/cli-tools/preview", editor.preview)
+	mux.HandleFunc("POST /api/cli-tools/{tool}/draft", editor.save)
+	mux.HandleFunc("POST /api/cli-tools/{tool}/publish", editor.publish)
+	mux.HandleFunc("POST /api/cli-tools/{tool}/unpublish", editor.publish)
 	editor.registerImport(mux)
 	return mux
 }
 
 type cliFields struct {
-	Tool    definitions.Tool
-	Args    string
-	Inputs  string
-	Timeout string
-	Limit   string
+	Tool    definitions.Tool `json:"tool"`
+	Args    string           `json:"args"`
+	Inputs  string           `json:"inputs"`
+	Timeout string           `json:"timeout"`
+	Limit   string           `json:"limit"`
 }
 
 func (e cliEditor) show(w http.ResponseWriter, req *http.Request) {
@@ -100,7 +84,7 @@ func (e cliEditor) save(w http.ResponseWriter, req *http.Request) {
 		e.render(w, name, &fields, "", message, status)
 		return
 	}
-	http.Redirect(w, req, "/cli-tools/"+toolName+"?saved=draft", http.StatusSeeOther)
+	http.Redirect(w, req, "/api/cli-tools/"+toolName+"?saved=draft", http.StatusSeeOther)
 }
 
 func cliFieldsFromForm(form url.Values, name string) cliFields {
@@ -215,7 +199,7 @@ func (e cliEditor) publish(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	e.logger.Info("CLI tool publication changed", "tool", name, "to", action)
-	http.Redirect(w, req, "/cli-tools/"+name+"?saved="+action, http.StatusSeeOther)
+	http.Redirect(w, req, "/api/cli-tools/"+name+"?saved="+action, http.StatusSeeOther)
 }
 
 func (e cliEditor) failure(err error) (string, int) {
@@ -260,19 +244,26 @@ func (e cliEditor) render(w http.ResponseWriter, name string, fields *cliFields,
 		names[key] = true
 	}
 	type item struct {
-		Name      string
-		Published bool
+		Name      string `json:"name"`
+		Published bool   `json:"published"`
 	}
 	page := struct {
-		Name, Token, Saved, Error      string
-		SetupPath                      string
-		Fields                         *cliFields
-		Tools                          []item
-		Groups                         []string
-		HasDraft, IsPublished, Changed bool
+		Name        string     `json:"name"`
+		Token       string     `json:"csrf"`
+		Saved       string     `json:"saved"`
+		Error       string     `json:"error,omitempty"`
+		SetupPath   string     `json:"setupPath,omitempty"`
+		Fields      *cliFields `json:"fields"`
+		Tools       []item     `json:"tools"`
+		Groups      []string   `json:"groups"`
+		InputTypes  []string   `json:"inputTypes"`
+		HasDraft    bool       `json:"hasDraft"`
+		IsPublished bool       `json:"isPublished"`
+		Changed     bool       `json:"changed"`
 	}{
 		Name: name, Token: e.form.Token, Saved: saved, Error: message, Fields: fields, SetupPath: e.setupPath,
-		HasDraft: hasDraft, IsPublished: isPublished, Changed: hasDraft && !reflect.DeepEqual(draft, published),
+		InputTypes: definitions.InputTypes(),
+		HasDraft:   hasDraft, IsPublished: isPublished, Changed: hasDraft && !reflect.DeepEqual(draft, published),
 	}
 	if name != "" && e.groupsUsing != nil {
 		page.Groups = e.groupsUsing(name)
@@ -280,11 +271,7 @@ func (e cliEditor) render(w http.ResponseWriter, name string, fields *cliFields,
 	for _, key := range slices.Sorted(maps.Keys(names)) {
 		page.Tools = append(page.Tools, item{Name: key, Published: names[key]})
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := cliPage.Execute(w, page); err != nil {
-		e.logger.Error("render CLI tool editor", "error", err)
-	}
+	adminui.WriteJSON(w, e.logger, status, page)
 }
 
 func listJSON[T any](items []T) string {

@@ -98,6 +98,7 @@ Run `plug -ui` and open **CLI tools**. Import a local executable to generate edi
 The repository contains three Go modules. The root `go.work` builds them together from a clone.
 
 - `app/plug` contains the `plug` executable and depends on both libraries.
+- `frontend` contains the Bun and shadcn browser UI. The Go build embeds its compiled assets from `app/plug/web`.
 - `lib/cli` contains the CLI tool worker, definitions, command discovery, and browser editor. It depends on `lib/core`.
 - `lib/core` contains the gateway, config, authentication, upstream management, and shared support code.
 

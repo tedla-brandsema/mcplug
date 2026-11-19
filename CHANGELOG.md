@@ -16,6 +16,7 @@
 * Build the single `plug` executable from `app/plug`. CLI tool code lives in `lib/cli`, and gateway code lives in `lib/core`.
 * Version `app/plug`, `lib/cli`, and `lib/core` as separate Go modules in one repository. The root Go workspace builds all three from a clone.
 * Require Go 1.27.1 or later to build MCPlug.
+* Rebuild the local browser UI with shadcn components and Bun. The compiled frontend is embedded in `plug` and served from the local editor listener.
 
 ## v0.5.1
 

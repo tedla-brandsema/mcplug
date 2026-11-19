@@ -1,13 +1,14 @@
 package gateway
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"reflect"
-	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,27 +32,26 @@ func TestToolGroupLifecycle(t *testing.T) {
 	groupFile := filepath.Join(t.TempDir(), "groups.json")
 	groups := loadTestToolGroups(t, server, groupFile)
 
-	editorURL, err := groups.StartManager(t.Context(), "/custom/mcp/", nil)
+	editorURL, err := groups.StartManager(t.Context(), "/custom/mcp/", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	editorURL = strings.TrimSuffix(editorURL, "/")
+	local := strings.TrimSuffix(editorURL, "/")
+	editorURL = local + "/api"
 	web := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
 
-	page, headers := groupRequest(t, web, http.MethodGet, editorURL+"/", nil, http.StatusOK)
-	csrf := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)
-	if len(csrf) != 2 || !strings.Contains(page, "first_echo") || strings.Contains(page, "first_hidden") {
+	page, headers := groupRequest(t, web, http.MethodGet, editorURL+"/groups", nil, http.StatusOK)
+	var view groupPage
+	if err := json.Unmarshal([]byte(page), &view); err != nil || view.CSRF == "" ||
+		!strings.Contains(page, "first_echo") || strings.Contains(page, "first_hidden") {
 		t.Fatalf("unexpected editor page: %s", page)
 	}
 	if headers.Get("Cache-Control") != "no-store" {
 		t.Fatal("editor page is cacheable")
 	}
-	groupRequest(t, web, http.MethodGet, editorURL+"/toolgroups/editor.js", nil, http.StatusOK)
-	groupRequest(t, web, http.MethodGet, editorURL+"/toolgroups/style.css", nil, http.StatusOK)
-
-	create := url.Values{"csrf": {csrf[1]}, "name": {"desk"}, "tool": {"first/hidden"}}
+	create := url.Values{"csrf": {view.CSRF}, "name": {"desk"}, "tool": {"first/hidden"}}
 	invalid, _ := groupRequest(t, web, http.MethodPost, editorURL+"/groups", create, http.StatusUnprocessableEntity)
 	if !strings.Contains(invalid, "unavailable") {
 		t.Fatalf("missing validation message: %s", invalid)
@@ -59,13 +59,13 @@ func TestToolGroupLifecycle(t *testing.T) {
 	create["tool"] = []string{"first/echo", "second/echo"}
 	create.Set("alias-first/echo", "repeat")
 	_, headers = groupRequest(t, web, http.MethodPost, editorURL+"/groups", create, http.StatusSeeOther)
-	if got := headers.Get("Location"); got != "/groups/desk?saved=1" {
+	if got := headers.Get("Location"); got != "/api/groups/desk?saved=1" {
 		t.Fatalf("create redirect = %q", got)
 	}
 	groupRequest(t, web, http.MethodPost, editorURL+"/groups", create, http.StatusUnprocessableEntity)
 
 	page, _ = groupRequest(t, web, http.MethodGet, editorURL+"/groups/desk", nil, http.StatusOK)
-	if !strings.Contains(page, "/custom/mcp/groups/desk") || !strings.Contains(page, `value="repeat"`) {
+	if !strings.Contains(page, "/custom/mcp/groups/desk") || !strings.Contains(page, `"alias":"repeat"`) {
 		t.Fatalf("editor did not show the saved group: %s", page)
 	}
 
@@ -79,8 +79,8 @@ func TestToolGroupLifecycle(t *testing.T) {
 	defer remote.Close()
 	endpoint := remote.URL + "/custom/mcp/groups/desk"
 	groupRequest(t, web, http.MethodPost, endpoint, nil, http.StatusUnauthorized)
-	groupRequest(t, web, http.MethodGet, remote.URL+"/groups/desk", nil, http.StatusNotFound)
-	groupRequest(t, web, http.MethodPost, editorURL+"/custom/mcp/groups/desk", nil, http.StatusNotFound)
+	groupRequest(t, web, http.MethodGet, remote.URL+"/api/groups/desk", nil, http.StatusNotFound)
+	groupRequest(t, web, http.MethodPost, local+"/custom/mcp/groups/desk", nil, http.StatusNotFound)
 
 	authorized := &http.Client{Transport: groupTestBearerTransport{}}
 	session := connectGroupClient(t, authorized, endpoint)
@@ -95,7 +95,7 @@ func TestToolGroupLifecycle(t *testing.T) {
 	aggregate := connectGroupClient(t, authorized, remote.URL+"/custom/mcp/")
 	assertGroupTools(t, aggregate, "first_echo", "first_status", "second_echo")
 
-	edit := url.Values{"csrf": {csrf[1]}, "tool": {"first/status"}}
+	edit := url.Values{"csrf": {view.CSRF}, "tool": {"first/status"}}
 	groupRequest(t, web, http.MethodPost, editorURL+"/groups/desk", edit, http.StatusSeeOther)
 	assertGroupTools(t, session, "first_status")
 	if _, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "desk_repeat"}); err == nil {
@@ -112,7 +112,7 @@ func TestToolGroupLifecycle(t *testing.T) {
 	edit.Del("disabled")
 	groupRequest(t, web, http.MethodPost, editorURL+"/groups/desk", edit, http.StatusSeeOther)
 	assertGroupTools(t, session, "first_status")
-	groupRequest(t, web, http.MethodPost, editorURL+"/groups/desk/delete", url.Values{"csrf": {csrf[1]}}, http.StatusSeeOther)
+	groupRequest(t, web, http.MethodPost, editorURL+"/groups/desk/delete", url.Values{"csrf": {view.CSRF}}, http.StatusSeeOther)
 	groupRequest(t, authorized, http.MethodPost, endpoint, nil, http.StatusNotFound)
 	if len(loadTestToolGroups(t, server, groupFile).groups) != 0 {
 		t.Fatal("deleted group reappeared on reload")
@@ -124,7 +124,7 @@ func TestToolGroupLifecycle(t *testing.T) {
 
 func TestToolGroupEditorRejectsForeignHostAndCrossSitePosts(t *testing.T) {
 	groups := loadTestToolGroups(t, &Server{}, filepath.Join(t.TempDir(), "groups.json"))
-	handler := groups.managerHandler("127.0.0.1:42", "/mcp", nil)
+	handler := groups.managerHandler("127.0.0.1:42", "/mcp", nil, nil)
 	for _, tt := range []struct {
 		name, method, host, origin, body string
 	}{
@@ -133,11 +133,7 @@ func TestToolGroupEditorRejectsForeignHostAndCrossSitePosts(t *testing.T) {
 		{"missing form token", http.MethodPost, "127.0.0.1:42", "", "name=work"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			path := "/"
-			if tt.method == http.MethodPost {
-				path = "/groups"
-			}
-			req := httptest.NewRequest(tt.method, "http://"+tt.host+path, strings.NewReader(tt.body))
+			req := httptest.NewRequest(tt.method, "http://"+tt.host+"/api/groups", strings.NewReader(tt.body))
 			if tt.origin != "" {
 				req.Header.Set("Origin", tt.origin)
 			}
@@ -170,9 +166,12 @@ func TestToolGroupKeepsUnavailableSelectionAcrossStartup(t *testing.T) {
 		t.Fatalf("save existing selection: %v", err)
 	}
 	page := httptest.NewRecorder()
-	groups.managerHandler("127.0.0.1:42", "/mcp", nil).ServeHTTP(page,
-		httptest.NewRequest(http.MethodGet, "http://127.0.0.1:42/groups/saved", nil))
-	if !strings.Contains(page.Body.String(), "Unavailable in this run") || !strings.Contains(page.Body.String(), `value="first%2Bops/echo"`) {
+	groups.managerHandler("127.0.0.1:42", "/mcp", nil, nil).ServeHTTP(page,
+		httptest.NewRequest(http.MethodGet, "http://127.0.0.1:42/api/groups/saved", nil))
+	var view groupPage
+	if err := json.Unmarshal(page.Body.Bytes(), &view); err != nil || !slices.ContainsFunc(view.Tools, func(tool toolChoice) bool {
+		return tool.Key == "first%2Bops/echo" && !tool.Available && tool.Selected
+	}) {
 		t.Fatal("editor omitted unavailable tool")
 	}
 	server := buildTestServer(t, gatewayConfig(map[string]config.MCPServer{"first+ops": {Command: "first"}}), []upstream.ActiveUpstream{

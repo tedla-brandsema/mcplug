@@ -161,7 +161,7 @@ func main() {
 					return groups.GroupsUsing(config.ToolSource{Upstream: key, Tool: name})
 				}
 			}
-			editorURL, err := groups.StartManager(ctx, cfg.Server.Path, editor.CLITools(opts, logger))
+			editorURL, err := groups.StartManager(ctx, cfg.Server.Path, editor.CLITools(opts, logger), frontendHandler())
 			if err != nil {
 				logger.Error("start tool group editor", "error", err)
 				os.Exit(1)

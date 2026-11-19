@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -81,11 +80,11 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 		GroupsUsing: func(name string) []string {
 			return groups.GroupsUsing(config.ToolSource{Upstream: "cli", Tool: name})
 		},
-	}, logger))
+	}, logger), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	editor = strings.TrimSuffix(editor, "/")
+	editor = strings.TrimSuffix(editor, "/") + "/api"
 	web := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	handler, err := server.HTTPHandler(gateway.HTTPOptions{ToolGroups: groups, Logger: logger})
 	if err != nil {
@@ -95,8 +94,8 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 	t.Cleanup(remote.Close)
 	aggregate := connectGroupClient(t, remote.Client(), remote.URL+"/mcp")
 	assertGroupTools(t, aggregate)
-	groupRequest(t, web, http.MethodGet, remote.URL+"/cli-tools/", nil, http.StatusNotFound)
-	groupRequest(t, web, http.MethodGet, remote.URL+"/cli-tools/import/", nil, http.StatusNotFound)
+	groupRequest(t, web, http.MethodGet, remote.URL+"/api/cli-tools/", nil, http.StatusNotFound)
+	groupRequest(t, web, http.MethodGet, remote.URL+"/api/cli-tools/import/", nil, http.StatusNotFound)
 
 	page := groupRequest(t, web, http.MethodGet, editor+"/cli-tools/", nil, http.StatusOK)
 	csrf := csrfValue(t, page)
@@ -119,8 +118,8 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 	groupRequest(t, web, http.MethodPost, toolURL+"/publish", mutation, http.StatusSeeOther)
 	awaitToolList(t, aggregate, "cli_hello", "First version")
 
-	page = groupRequest(t, web, http.MethodGet, editor+"/", nil, http.StatusOK)
-	if !strings.Contains(page, "cli_hello") || !strings.Contains(page, "/cli-tools/") {
+	page = groupRequest(t, web, http.MethodGet, editor+"/groups", nil, http.StatusOK)
+	if !strings.Contains(page, "cli_hello") {
 		t.Fatal("editor did not show the published tool")
 	}
 	groupRequest(t, web, http.MethodPost, editor+"/groups", url.Values{
@@ -156,7 +155,7 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 	}
 
 	page = groupRequest(t, web, http.MethodGet, toolURL, nil, http.StatusOK)
-	if !strings.Contains(page, "/groups/desk") {
+	if !strings.Contains(page, `"groups":["desk"]`) {
 		t.Fatal("CLI editor did not show the affected group")
 	}
 	form.Set("args", args("second"))
@@ -186,11 +185,13 @@ func TestPublishCLIToolsThroughLiveGateway(t *testing.T) {
 
 func csrfValue(t *testing.T, page string) string {
 	t.Helper()
-	match := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)
-	if len(match) != 2 {
+	var view struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal([]byte(page), &view); err != nil || view.CSRF == "" {
 		t.Fatal("editor form is missing its CSRF token")
 	}
-	return match[1]
+	return view.CSRF
 }
 
 func groupRequest(t *testing.T, client *http.Client, method, address string, form url.Values, status int) string {
