@@ -45,6 +45,22 @@ Same HTTP server plus an embedded ngrok tunnel. MCPlug logs the public MCP URL a
 
 Always combine `http_ngrok` with `bearer` or `oidc` auth — see [security](security.md).
 
+## OpenAI Secure MCP Tunnel
+
+Use the `http` transport on loopback and install `plug` and OpenAI's [`tunnel-client`](https://github.com/openai/tunnel-client/releases/latest) on `PATH`. Create a tunnel for your organization or workspace and provision a dedicated runtime key with Tunnels Read + Use. See the [OpenAI setup guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
+
+Export these variables in your shell or set them in a trusted, Git-ignored `.env` at the repository root. Keep any `.env` containing credentials private with mode 0600.
+
+| Variable | Value |
+| --- | --- |
+| `CONTROL_PLANE_TUNNEL_ID` | ID of the provisioned tunnel |
+| `CONTROL_PLANE_API_KEY` | Dedicated tunnel runtime key |
+| `MCP_SERVER_URL` | Local HTTP endpoint from the MCPlug config, for example `http://127.0.0.1:8080/mcp` |
+| `HEALTH_LISTEN_ADDR` | Tunnel client health listener, defaults to `127.0.0.1:8081` |
+| `MCP_STARTUP_WAIT_TIMEOUT` | Time the tunnel client gives MCPlug to start, defaults to `120s` |
+
+Run `./scripts/openai-tunnel.sh` from the repository root. Pass `-config path/to/config.json` if you use a custom MCPlug config. The launcher stops both processes on Ctrl+C or when either exits. Check the client’s `/readyz` before adding the tunnel ID to your private ChatGPT connection. If you use MCPlug HTTP authentication, configure the connection to supply credentials your gateway accepts.
+
 ## Authentication modes (`server.auth`)
 
 ### `none`

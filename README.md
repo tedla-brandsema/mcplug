@@ -126,6 +126,10 @@ See [docs/configuration.md](docs/configuration.md) for the full field reference.
 
 ## Remote access (ChatGPT and other remote clients)
 
+For a private connection from ChatGPT or the OpenAI API, run MCPlug on localhost with `http` and start it with `./scripts/openai-tunnel.sh`. See the [Secure MCP Tunnel setup](docs/transports.md#openai-secure-mcp-tunnel) for the client and environment settings.
+
+### Public HTTPS with ngrok
+
 Switch the transport to `http_ngrok` and require auth:
 
 ```json

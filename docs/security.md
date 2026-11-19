@@ -18,6 +18,7 @@ MCPlug is security-sensitive software: it executes the programs you configure an
 - The group editor saves its separate definitions file with mode 0600. The file holds group names, tool names, aliases, and enablement.
 - The CLI definitions file is also written with mode 0600. Command output is returned to the MCP caller. Use configured tools whose output you are comfortable sharing with that caller.
 - Bearer tokens for MCPlug's own auth are read from the environment (`auth.token_env`), never stored in the config.
+- The OpenAI tunnel launcher reads a trusted shell `.env` when present and passes the dedicated `CONTROL_PLANE_API_KEY` to the tunnel client. It removes that key from the environment of `plug` and its upstream children.
 
 ## Exposure guidance
 
@@ -27,6 +28,8 @@ In order of increasing risk:
 2. **`http` on localhost** — reachable by local processes. Use bearer auth if other users share the machine.
 3. **`http` on a non-localhost address** — only behind a TLS-terminating reverse proxy with auth.
 4. **`http_ngrok`** — publicly reachable. **Always** configure `bearer` or `oidc` auth; the example configs in this repository do. Treat the printed public URL as sensitive.
+
+With [OpenAI Secure MCP Tunnel](transports.md#openai-secure-mcp-tunnel), keep MCPlug on loopback and limit the tunnel to the organization and workspace that should be able to invoke its tools. The tunnel runtime key authorizes the client process to connect to OpenAI. MCPlug HTTP authentication still governs requests to the gateway.
 
 ## Operational notes
 

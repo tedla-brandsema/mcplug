@@ -4,6 +4,7 @@
 
 ### Added
 
+* `scripts/openai-tunnel.sh` runs the localhost HTTP gateway alongside OpenAI Secure MCP Tunnel for private connections.
 * `plug-cli` exposes configured command-line operations as named MCP tools. The loopback editor supports saving drafts, publishing revisions, and unpublishing tools while the gateway runs. MCPlug refreshes stdio tool discovery on MCP list-change notifications and after supervised restarts.
 * HTTP tool groups expose selected tools from any configured upstream on a dedicated MCP endpoint, with optional aliases. Run `plug -manage-tool-groups` to create, edit, disable, or delete groups in a local browser. Group definitions persist alongside the selected config and update live.
 
