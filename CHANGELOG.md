@@ -5,8 +5,15 @@
 ### Added
 
 * `scripts/openai-tunnel.sh` runs the localhost HTTP gateway alongside OpenAI Secure MCP Tunnel for private connections.
-* `plug-cli` exposes configured command-line operations as named MCP tools. The loopback editor supports saving drafts, publishing revisions, and unpublishing tools while the gateway runs. MCPlug refreshes stdio tool discovery on MCP list-change notifications and after supervised restarts.
-* HTTP tool groups expose selected tools from any configured upstream on a dedicated MCP endpoint, with optional aliases. Run `plug -manage-tool-groups` to create, edit, disable, or delete groups in a local browser. Group definitions persist alongside the selected config and update live.
+* `plug -ui` opens Tool groups and CLI tools together. The CLI editor takes its definitions path from the configured CLI upstream or saves to a file alongside the gateway config.
+* The CLI editor can discover commands from a local executable’s help and matching man pages and import selected commands as editable drafts. Tool inputs support optional values, value-taking flags, and switches.
+* The CLI editor offers ordered argument rows, typed input controls, and a call preview that shows the exact argv with sample values.
+* A bundled CLI worker exposes configured command-line operations as named MCP tools. Configure it with `cli_tools` in `mcpServers`. Existing `plug-cli -config` entries keep their definitions and upstream names. The loopback editor supports saving drafts, publishing revisions, and unpublishing tools while the gateway runs. MCPlug refreshes stdio tool discovery on MCP list-change notifications and after supervised restarts.
+* HTTP tool groups expose selected tools from any configured upstream on a dedicated MCP endpoint, with optional aliases. Run `plug -ui` to create, edit, disable, or delete groups in a local browser. Group definitions persist alongside the selected config and update live.
+
+### Changed
+
+* Build the single `plug` executable from `app/plug`. CLI tool code lives in `lib/cli`, and gateway code lives in `lib/core`.
 
 ## v0.5.1
 

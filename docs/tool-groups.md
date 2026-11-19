@@ -3,7 +3,7 @@
 A tool group is a named MCP endpoint that exposes a selection of tools from one or more upstreams. Each entry can keep its existing name or publish under an alias.
 
 1. Configure the gateway with `server.transport` set to `http` or `http_ngrok`.
-2. Start `plug -config path/to/mcplug.cfg.json -manage-tool-groups` and open the URL in the `tool group editor ready` log.
+2. Start `plug -ui` and open the URL in the `tool group editor ready` log. Add `-config path/to/mcplug.cfg.json` to use a custom config.
 3. Enter a group name, check the tools to include, and enter any alias suffixes. Select **Create group**.
 4. Append the displayed endpoint path to the origin of your gateway. With the default HTTP address and MCP path, a group named `research` is at `http://127.0.0.1:8080/mcp/groups/research`. With ngrok, use the public origin printed at startup.
 
@@ -13,7 +13,7 @@ Group names are stable URL segments. They start with a lowercase ASCII letter an
 
 Select a group in the sidebar to change its selection, edit aliases, disable its endpoint, or delete the group. Saves take effect on the next MCP request. Clients that cache the tool list may need to refresh it. A disabled or deleted group returns HTTP 404 to authenticated requests.
 
-The editor uses the filtered catalog. Stdio upstreams that send MCP tool-list changes, including [plug-cli](cli-tools.md), update it live. HTTP upstreams use their startup listing. Selections refer to the upstream's config key and its original tool name. If a source disappears, the editor marks it unavailable and the group omits it. The selection is retained in the file so the tool can reappear when the source returns.
+The editor uses the filtered catalog. Stdio upstreams that send MCP tool-list changes, including the [bundled CLI worker](cli-tools.md), update it live. HTTP upstreams use their startup listing. Selections refer to the upstream's config key and its original tool name. If a source disappears, the editor marks it unavailable and the group omits it. The selection is retained in the file so the tool can reappear when the source returns.
 
 ## Persistence and access
 

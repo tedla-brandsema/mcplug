@@ -17,7 +17,7 @@ Build and test before making changes:
 
 ```bash
 go test ./...
-go build ./cmd/plug
+go build ./app/plug
 ```
 
 ## Development checks
@@ -27,7 +27,7 @@ Run these checks before opening a pull request:
 ```bash
 gofmt -w .
 go test ./...
-go build ./cmd/plug
+go build ./app/plug
 ```
 
 CI checks formatting, tests, and build.

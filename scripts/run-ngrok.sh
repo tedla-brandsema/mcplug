@@ -24,7 +24,7 @@ go test ./...
 
 echo "Building plug..."
 mkdir -p ./bin
-go build -o ./bin/plug ./cmd/plug
+go build -o ./bin/plug ./app/plug
 
 echo
 echo "MCPLUG_TOKEN:"

@@ -12,7 +12,7 @@ MCPlug fills the gap. You describe your servers in a Claude/Cursor-compatible `m
 - connects to `url` entries over streamable HTTP;
 - aggregates the configured tools into one MCP server, each tool prefixed with its server name (`filesystem_read_file`, `git_status`, …);
 - serves named HTTP tool groups with selected tools and optional aliases, managed in a local browser;
-- can launch `plug-cli`, a separate MCP server that exposes configured CLI operations with editable drafts and live publication;
+- can expose configured CLI operations as MCP tools, with editable drafts and live publication;
 - serves the aggregate over stdio, localhost HTTP, or HTTP + ngrok;
 - authenticates remote clients with bearer tokens or OIDC.
 
@@ -26,7 +26,7 @@ Build:
 git clone https://github.com/tedla-brandsema/mcplug.git
 cd mcplug
 go test ./...
-go build -o ./bin/plug ./cmd/plug
+go build -o ./bin/plug ./app/plug
 ```
 
 Create a starter config (written with mode 0600 to your user config directory, e.g. `~/.config/mcplug/mcplug.cfg.json`):
@@ -82,7 +82,7 @@ For a complete first-run path, see the [quick start](docs/quick-start.md).
 With `http` or `http_ngrok` transport configured, run:
 
 ```bash
-./bin/plug -config path/to/mcplug.cfg.json -manage-tool-groups
+plug -ui
 ```
 
 Open the URL from the `tool group editor ready` log. Name a group, select tools across your upstreams, and optionally give them aliases. Point your MCP client at the group's endpoint, for example `http://127.0.0.1:8080/mcp/groups/research`.
@@ -91,7 +91,13 @@ Groups are saved next to your config and are served on later runs with or withou
 
 ## CLI tools
 
-Build `plug-cli` alongside `plug` and configure it as a stdio upstream. Run `plug -manage-cli-tools /path/to/cli-tools.json` to define a command, add typed inputs, and publish it from the **CLI tools** tab. Published tools appear in the aggregate and group editor while MCPlug runs. [Set up CLI tools](docs/cli-tools.md)
+Run `plug -ui` and open **CLI tools**. Import a local executable to generate editable drafts from its help and available man pages, or define a tool manually. To serve published tools, add a `cli_tools` entry to `mcpServers` pointing at the definitions file. `plug` starts the worker automatically. [Set up CLI tools](docs/cli-tools.md)
+
+## Repository layout
+
+- `app/plug` contains the entry point for the `plug` executable.
+- `lib/cli` contains the CLI tool worker, definitions, command discovery, and browser editor.
+- `lib/core` contains the gateway, config, authentication, upstream management, and shared support code.
 
 ## Configuration
 
@@ -156,6 +162,7 @@ MCPlug does **not** sandbox upstream servers: stdio children run with the same O
 | Command | Purpose |
 | --- | --- |
 | `plug [-config path]` | Run the gateway with the configured transport |
+| `plug -ui` | Run the HTTP gateway with Tool groups and CLI tools in the local browser UI |
 | `plug init [-path p]` | Write a starter config (existing files untouched) |
 | `plug ls [-config p]` | Probe all configured servers and list their tools; exits non-zero if a required server fails |
 

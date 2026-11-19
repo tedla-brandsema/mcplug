@@ -13,7 +13,7 @@ This guide runs MCPlug locally over stdio, aggregating the reference filesystem 
 ```bash
 git clone https://github.com/tedla-brandsema/mcplug.git
 cd mcplug
-go build -o ./bin/plug ./cmd/plug
+go build -o ./bin/plug ./app/plug
 ```
 
 ## 2. Create a config

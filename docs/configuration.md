@@ -10,7 +10,7 @@ Resolution order:
 `plug init` writes a starter config with disabled example entries. Config files are created with mode 0600 because `headers` and `env` values may contain secrets; MCPlug warns at startup when a config containing such values is world-readable.
 
 On HTTP transports, MCPlug loads any saved [tool groups](tool-groups.md) from the separate `<config path>.groups.json` file.
-The [CLI tool editor](cli-tools.md) uses a separate definitions file shared with the `plug-cli` stdio upstream.
+The [CLI tool editor](cli-tools.md) uses the definitions file from the bundled CLI upstream.
 
 ## `server`
 
@@ -45,6 +45,9 @@ A map of server name → entry. The shape is **compatible with** the `mcpServers
       "headers": {"Authorization": "Bearer ..."},
       "optional": true
     },
+    "cli": {
+      "cli_tools": "/path/to/cli-tools.json"
+    },
     "later": {
       "command": "uvx",
       "args": ["mcp-server-git"],
@@ -58,12 +61,13 @@ A map of server name → entry. The shape is **compatible with** the `mcpServers
 
 | Field | Applies to | Description |
 | --- | --- | --- |
-| `command` | stdio | Executable to spawn. Run verbatim via `exec`, never through a shell. Exactly one of `command`/`url` is required. |
+| `command` | stdio | External executable to spawn directly via `exec`. |
 | `args` | stdio | Argument vector. |
-| `env` | stdio | Extra environment variables, merged over the inherited environment (config wins). Values are never logged. |
-| `cwd` | stdio | Working directory for the child. *(MCPlug extension)* |
+| `env` | stdio, CLI | Extra environment variables, merged over the inherited environment (config wins). Values are never logged. |
+| `cwd` | stdio, CLI | Working directory for the child. *(MCPlug extension)* |
 | `url` | HTTP | Streamable-HTTP MCP endpoint (`http`/`https`). *(MCPlug extension)* |
 | `headers` | HTTP | Headers added to every request (e.g. `Authorization`). Values are never logged. *(MCPlug extension)* |
+| `cli_tools` | CLI | Definitions file for the bundled CLI worker. Relative paths use the worker's working directory. *(MCPlug extension)* |
 | `disabled` | both | Entry is ignored entirely. Still validated structurally. *(MCPlug extension)* |
 | `optional` | both | Changes **startup-failure** behavior only: a failing optional server is logged and skipped instead of aborting startup. Its tools stay absent until MCPlug restarts. A successfully started optional server is supervised and restarted like any other. *(MCPlug extension)* |
 | `includeTools` | both | Allowlist of original tool names to expose. Mutually exclusive with `excludeTools`. Unknown names produce a startup warning. *(MCPlug extension)* |
@@ -71,9 +75,9 @@ A map of server name → entry. The shape is **compatible with** the `mcpServers
 
 ### Validation rules
 
-- Exactly one of `command` / `url` per entry.
+- Exactly one of `command`, `url`, or `cli_tools` per entry.
 - `url` must be `http://` or `https://`.
-- `headers` only with `url`; `args`/`env`/`cwd` only with `command`.
+- `headers` applies to `url`, `args` to `command`, and `env` and `cwd` to either `command` or `cli_tools`.
 - `includeTools` and `excludeTools` are mutually exclusive.
 - Server names must be non-empty and must not collide after sanitization (see below).
 - Disabled entries get the same structural validation; no entry is ever checked for command availability or network reachability at validation time.

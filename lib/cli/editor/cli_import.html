@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Import a CLI · MCPlug</title>
+  <link rel="stylesheet" href="/toolgroups/style.css">
+  <script src="/cli-tools/import.js" defer></script>
+</head>
+<body>
+  <header class="bar"><a href="/">MCPlug</a><a href="/">Tool groups</a><a href="/cli-tools/">CLI tools</a></header>
+  <div class="workspace">
+    <aside>
+      <nav aria-label="CLI tools">
+        <a class="new" href="/cli-tools/import/" aria-current="page">Import a CLI</a>
+        <a href="/cli-tools/">New CLI tool</a>
+      </nav>
+    </aside>
+    <main>
+      <header class="intro"><h1>Import a CLI</h1></header>
+      {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+      {{if .Saved}}
+      <section aria-labelledby="cli-saved">
+        <h2 id="cli-saved">Imported drafts</h2>
+        <p>Open a draft to edit and publish it.</p>
+        <ul>{{range .Saved}}<li><a href="/cli-tools/{{.}}">{{.}}</a></li>{{end}}</ul>
+      </section>
+      {{end}}
+      <form class="cli-form" id="cli-inspect" method="post" action="/cli-tools/import/">
+        <input type="hidden" name="csrf" value="{{.Token}}">
+        <div class="cli-columns">
+          <label class="field">Executable
+            <input type="text" name="executable" value="{{.Executable}}" placeholder="git or /usr/bin/git" required>
+          </label>
+          <label class="field">Working directory
+            <input type="text" name="cwd" value="{{.Cwd}}" placeholder="/path/to/project">
+          </label>
+        </div>
+        <p class="hint">Discovery runs the executable’s help commands locally and looks for matching man pages. Use an executable you trust.</p>
+        <div class="actions"><button class="primary" type="submit">Discover commands</button></div>
+        <p class="hint" id="cli-discover-status" role="status" hidden>Reading command help…</p>
+      </form>
+      {{range .Notices}}<p class="notice">{{.}}</p>{{end}}
+      {{if .Manual}}
+      <details class="cli-help">
+        <summary>Man page</summary>
+        <pre>{{.Manual}}</pre>
+      </details>
+      {{end}}
+      {{if .Commands}}
+      <form class="cli-form" method="post" action="/cli-tools/import/drafts" aria-labelledby="cli-discovered">
+        <h2 id="cli-discovered">Discovered commands</h2>
+        <p class="hint">Choose commands to save as editable drafts. Check inferred inputs against the help before publishing.</p>
+        <input type="hidden" name="csrf" value="{{.Token}}">
+        <input type="hidden" name="executable" value="{{.Executable}}">
+        <input type="hidden" name="cwd" value="{{.Cwd}}">
+        <div class="actions cli-import-actions">
+          <button type="button" id="cli-select-all" hidden>Select all</button>
+          <button class="primary" type="submit">Save selected drafts</button>
+        </div>
+        {{range .Commands}}
+        <section class="cli-section cli-candidate">
+          <label class="cli-command-check">
+            <input type="checkbox" name="tool" value="{{.Payload}}"{{if .Selected}} checked{{end}}><code>{{.Label}}</code>
+          </label>
+          {{if .Tool.Description}}<p>{{.Tool.Description}}</p>{{end}}
+          <label class="field">Tool name
+            <input type="text" name="name-{{.Tool.Name}}" value="{{.ProposedName}}" maxlength="64">
+          </label>
+          {{if .Exists}}<p class="hint">This name is in use. Choose a new name to import this command.</p>{{end}}
+          {{range .Notices}}<p class="hint">{{.}}</p>{{end}}
+          {{if or .Tool.Inputs .Help}}
+          <details class="cli-help">
+            <summary>Help and generated inputs</summary>
+            {{if .Tool.Inputs}}
+            <dl>
+              {{range .Tool.Inputs}}<dt><code>{{if .Flag}}{{.Flag}}{{else}}{{.Name}}{{end}}</code> · {{.Type}}{{if .Optional}} · Optional{{end}}</dt>
+              {{if .Description}}<dd>{{.Description}}</dd>{{end}}{{end}}
+            </dl>
+            {{end}}
+            {{if .Help}}<pre>{{.Help}}</pre>{{end}}
+          </details>
+          {{end}}
+        </section>
+        {{end}}
+      </form>
+      {{end}}
+    </main>
+  </div>
+</body>
+</html>

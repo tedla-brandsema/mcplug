@@ -7,9 +7,10 @@ MCPlug is security-sensitive software: it executes the programs you configure an
 - **MCPlug does not sandbox upstream servers.** stdio children run with the same OS privileges as the MCPlug process. A malicious or compromised upstream server can do anything your user account can. Configure only servers you trust.
 - **Clients authorized for the aggregate get every aggregated tool.** If the filesystem server you configure can write files, a client that can reach and authenticate to the aggregate can write files. Use `includeTools`/`excludeTools` to narrow what is exposed.
 - **Tool groups share the gateway's HTTP authentication.** A group restricts which tools its endpoint can list or invoke. The same credential also grants access to the aggregate. For a group-only client, enforce endpoint-level access with a reverse proxy and block direct access to the gateway listener.
-- **The optional group editor trusts local processes.** Enable `-manage-tool-groups` on a trusted machine. The editor binds a separate IPv4 loopback port and checks its Host, browser origin metadata, and a form token. Keep the editor port local.
+- **The browser UI trusts local processes.** Use `plug -ui` on a trusted machine. Both editors share a separate IPv4 loopback port and check the Host, browser origin metadata, and form tokens. Publishing a CLI definition makes it callable through the configured CLI upstream that reads that file.
+- **CLI discovery executes the selected program locally to read help.** Help probes inherit MCPlug's privileges and environment. Inspect executables you trust. Help and man page output are shown in the loopback editor. Import creates drafts that require explicit publication before MCP clients can call them.
 - **Commands are executed directly** with `exec` (argv as configured), never through a shell. There is no shell-expansion or injection surface in the config itself.
-- **Publishing a CLI tool grants the capabilities of its configured command.** The local editor can change that command for every group that exposes the tool. Review the executable, working directory, and argument layout before publishing. CLI commands run with the privileges and inherited environment of `plug-cli`. For positional inputs, use the command's end-of-options delimiter where supported to keep caller values from being interpreted as flags.
+- **Publishing a CLI tool grants the capabilities of its configured command.** The local editor can change that command for every group that exposes the tool. Review the executable, working directory, and argument layout before publishing. The supervised CLI worker runs as the same user as `plug` and receives the configured upstream environment. For positional inputs, use the command's end-of-options delimiter where supported to keep caller values from being interpreted as flags.
 
 ## Secrets
 
@@ -17,6 +18,7 @@ MCPlug is security-sensitive software: it executes the programs you configure an
 - Config files created by MCPlug use mode 0600. MCPlug warns at startup when a config containing `headers`/`env` values is world-readable; fix with `chmod 600`.
 - The group editor saves its separate definitions file with mode 0600. The file holds group names, tool names, aliases, and enablement.
 - The CLI definitions file is also written with mode 0600. Command output is returned to the MCP caller. Use configured tools whose output you are comfortable sharing with that caller.
+- CLI call previews bind sample values on the local editor listener and return the resulting argument vector to the browser. Commands run when the MCP tool is invoked.
 - Bearer tokens for MCPlug's own auth are read from the environment (`auth.token_env`), never stored in the config.
 - The OpenAI tunnel launcher reads a trusted shell `.env` when present and passes the dedicated `CONTROL_PLANE_API_KEY` to the tunnel client. It removes that key from the environment of `plug` and its upstream children.
 
