@@ -93,6 +93,121 @@ Groups are saved next to your config and are served on later runs with or withou
 
 Run `plug -ui` and open **CLI tools**. Import a local executable to generate editable drafts from its help and available man pages, or define a tool manually. To serve published tools, add a `cli_tools` entry to `mcpServers` pointing at the definitions file. `plug` starts the worker automatically. [Set up CLI tools](docs/cli-tools.md)
 
+## Desktop apps on Windows (WSL) and Linux
+
+This setup connects Claude Desktop and Codex to MCPlug, either on Windows with MCPlug inside WSL2, or on Linux. For Linux, follow steps 1 and 2, then [Linux](#linux). Codex covers the Codex app and local Codex threads in the ChatGPT desktop app, which read the same `config.toml`. The examples use `/home/you` and `Ubuntu-24.04`. Run `wsl -l -v` in PowerShell to find your distro name.
+
+### Connect over HTTP while you run `plug`
+
+If `plug` already runs in WSL with `"transport": "http"` on `127.0.0.1`, WSL2 forwards localhost so Windows apps reach it there. In `%USERPROFILE%\.codex\config.toml`:
+
+```toml
+[mcp_servers.mcplug]
+enabled = true
+url = "http://127.0.0.1:9090/mcp"
+```
+
+The connection works only while you keep `plug` running yourself.
+
+### Start MCPlug from the app over stdio
+
+With stdio, the app starts `plug` when it opens and stops it when it quits, so you don't run anything yourself.
+
+**1. Create a stdio config.** `plug` has no `--stdio` flag: the transport comes from `server.transport`. Copy your config and set the transport:
+
+```bash
+cp ~/.config/mcplug/mcplug.cfg.json ~/.config/mcplug/mcplug.stdio.cfg.json
+# edit the copy: "transport": "stdio"
+chmod 600 ~/.config/mcplug/mcplug.stdio.cfg.json
+```
+
+The copy does not track the original, so repeat any later upstream changes in both files.
+
+**2. Add a wrapper script.** Neither `wsl.exe -e` nor an app started from a desktop launcher loads `.bashrc`, so `plug`, `npx`, and `uvx` are missing from `PATH` unless you set it. Use absolute paths. An optional first argument selects another config:
+
+```bash
+mkdir -p ~/bin
+cat > ~/bin/plug-stdio.sh <<'EOF'
+#!/usr/bin/env bash
+export PATH="$HOME/go/bin:$HOME/.local/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
+exec "$HOME/go/bin/plug" -config "${1:-$HOME/.config/mcplug/mcplug.stdio.cfg.json}"
+EOF
+chmod +x ~/bin/plug-stdio.sh
+```
+
+Test it from PowerShell. stderr should show a JSON log line with `"transport":"stdio"`, after which `plug` waits for input:
+
+```powershell
+wsl -d Ubuntu-24.04 -e /home/you/bin/plug-stdio.sh
+```
+
+**3. Register it in Claude Desktop.** Open Settings > Developer > Edit Config and add:
+
+```json
+{
+  "mcpServers": {
+    "mcplug": {
+      "command": "C:\\Windows\\System32\\wsl.exe",
+      "args": ["-d", "Ubuntu-24.04", "-e", "/home/you/bin/plug-stdio.sh"]
+    }
+  }
+}
+```
+
+**4. Register it in Codex.** Replace the HTTP block in `%USERPROFILE%\.codex\config.toml`, or use Settings → MCP servers. To give Codex its own memory file, pass a second config that differs only in the memory server's `MEMORY_FILE_PATH`:
+
+```toml
+[mcp_servers.mcplug]
+enabled = true
+command = 'C:\Windows\System32\wsl.exe'
+args = ["-d", "Ubuntu-24.04", "-e", "/home/you/bin/plug-stdio.sh", "/home/you/.config/mcplug/mcplug.codex.cfg.json"]
+startup_timeout_sec = 60
+```
+
+`startup_timeout_sec` raises Codex's 10-second default, which the first `npx` download can exceed. To keep the HTTP route as a fallback, keep it under another name with `enabled = false`. If both entries are enabled, every tool appears twice.
+
+**5. Restart the apps.** Quit each app from its tray icon and start it again: the apps read their config only at startup. In Codex, test in a new local thread, for example by listing the filesystem server's allowed directories.
+
+### Linux
+
+On Linux the apps start the wrapper directly, without `wsl.exe`. Use the stdio config and wrapper from steps 1 and 2, then test the wrapper from a terminal:
+
+```bash
+~/bin/plug-stdio.sh
+```
+
+**HTTP while you run `plug`.** The same `url` block works in `~/.codex/config.toml`, as long as `plug` is running.
+
+**Claude Desktop.** If you run Claude Desktop on Linux, open Settings > Developer > Edit Config. The file is usually `~/.config/Claude/claude_desktop_config.json`. Add:
+
+```json
+{
+  "mcpServers": {
+    "mcplug": {
+      "command": "/home/you/bin/plug-stdio.sh"
+    }
+  }
+}
+```
+
+**Codex.** The Codex app and the Codex CLI both read `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.mcplug]
+enabled = true
+command = "/home/you/bin/plug-stdio.sh"
+args = ["/home/you/.config/mcplug/mcplug.codex.cfg.json"]
+startup_timeout_sec = 60
+```
+
+Restart the apps as in step 5. The Codex CLI reads the config each time it starts a session.
+
+Notes:
+
+- Claude Desktop starts two `plug` processes: one for the in-app chat and one for the bridge that passes local servers to other sessions. Both are used, so don't add a single-instance lock. `@modelcontextprotocol/server-memory` locks its file and writes atomically, so processes can share a memory file.
+- Without `MEMORY_FILE_PATH`, the memory server keeps its file in the npx cache, where `npm cache clean` or a package update can remove it. Set an explicit path in each config.
+- If the connection fails on Windows, check the Claude Desktop logs in `%LOCALAPPDATA%\Claude\Logs` (or `%APPDATA%\Claude\logs`, depending on the install): `mcp.log`, `mcp-server-mcplug.log`, and `main.log`.
+
 ## Repository layout
 
 The repository contains three Go modules. The root `go.work` builds them together from a clone.
