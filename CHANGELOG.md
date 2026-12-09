@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Breaking
+
+* Build `plug` from `./app/plug`. The standalone `plug-cli` executable and the capability-specific CLI editor flags are replaced by a bundled CLI worker and `plug -ui`. Existing `plug-cli -config` upstream entries still load their definitions.
+* Building MCPlug requires Go 1.27.1 or later. Versioned installs use `github.com/tedla-brandsema/mcplug/app/plug` and require the released `lib/cli` and `lib/core` modules.
+* `ToolGroups.StartManager` takes a frontend handler, and the local editor API routes moved under the `/api` prefix.
+
 ### Added
 
 * `scripts/openai-tunnel.sh` runs the localhost HTTP gateway alongside OpenAI Secure MCP Tunnel for private connections.
@@ -13,14 +19,9 @@
 
 ### Changed
 
-* Build the single `plug` executable from `app/plug`. CLI tool code lives in `lib/cli`, and gateway code lives in `lib/core`.
+* CLI tool code lives in `lib/cli`, and gateway code lives in `lib/core`.
 * Version `app/plug`, `lib/cli`, and `lib/core` as separate Go modules in one repository. The root Go workspace builds all three from a clone.
-* Require Go 1.27.1 or later to build MCPlug.
 * Rebuild the local browser UI with shadcn components and Bun. The compiled frontend is embedded in `plug` and served from the local editor listener.
-
-### Fixed
-
-* Keep the Go embed files available while Bun rebuilds the frontend.
 
 ## v0.5.1
 
