@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## v0.6.0
+
 ### Breaking
 
 * Build `plug` from `./app/plug`. The standalone `plug-cli` executable and the capability-specific CLI editor flags are replaced by a bundled CLI worker and `plug -ui`. Existing `plug-cli -config` upstream entries still load their definitions.
@@ -20,7 +22,7 @@
 ### Changed
 
 * CLI tool code lives in `lib/cli`, and gateway code lives in `lib/core`.
-* Version `app/plug`, `lib/cli`, and `lib/core` as separate Go modules in one repository. The root Go workspace builds all three from a clone.
+* Version `app/plug`, `lib/cli`, and `lib/core` as separate Go modules in one repository. The root Go workspace builds all three from a clone. The first library releases are `lib/core` v0.1.0 and `lib/cli` v0.1.0.
 * Rebuild the local browser UI with shadcn components and Bun. The compiled frontend is embedded in `plug` and served from the local editor listener.
 
 ## v0.5.1
